@@ -1,6 +1,7 @@
 package com.checkout.payment.gateway.domain;
 
 import com.checkout.payment.gateway.enums.PaymentStatus;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.Setter;
@@ -9,6 +10,7 @@ import java.util.UUID;
 
 @Getter
 @Setter
+@Builder
 public final class Payment {
 
   @NonNull
