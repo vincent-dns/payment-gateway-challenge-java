@@ -2,19 +2,24 @@ package com.checkout.payment.gateway.domain;
 
 import com.checkout.payment.gateway.enums.PaymentStatus;
 import lombok.Getter;
+import lombok.NonNull;
 import lombok.Setter;
+import java.time.Instant;
 import java.util.UUID;
 
 @Getter
 @Setter
 public final class Payment {
 
+  @NonNull
   private UUID id;
 
+  @NonNull
   private PaymentStatus status;
 
   private String merchantId;
 
+  @NonNull
   private String currency;
 
   private long amount;
@@ -23,8 +28,12 @@ public final class Payment {
 
   private int expiryYear;
 
+  @NonNull
   private String cardNumberLastFour;
 
   private String merchantReference;
+
+  @NonNull
+  private Instant createdAt;
 
 }

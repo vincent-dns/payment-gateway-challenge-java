@@ -17,15 +17,15 @@ import java.util.List;
 public class CommonExceptionHandler {
 
   @ExceptionHandler(EventProcessingException.class)
-  public ResponseEntity<ErrorResponse> handleException(EventProcessingException ex) {
-    log.error("Exception happened", ex);
+  public ResponseEntity<ErrorResponse> handleException(EventProcessingException e) {
+    log.error("Exception happened", e);
     return new ResponseEntity<>(new ErrorResponse("Page not found"),
         HttpStatus.NOT_FOUND);
   }
 
   @ExceptionHandler(PaymentNotFoundException.class)
-  public ResponseEntity<ErrorResponse> handleNotFound(PaymentNotFoundException ex) {
-    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(ex.getMessage()));
+  public ResponseEntity<ErrorResponse> handleNotFound(PaymentNotFoundException e) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -38,7 +38,14 @@ public class CommonExceptionHandler {
   }
 
   @ExceptionHandler(IdempotencyException.class)
-  public ResponseEntity<ErrorResponse> handleIdempotencyConflict(IdempotencyException ex) {
-    return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(ex.getMessage()));
+  public ResponseEntity<ErrorResponse> handleIdempotencyConflict(IdempotencyException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(e.getMessage()));
+  }
+
+  @ExceptionHandler(AcquiringBankException.class)
+  public ResponseEntity<ErrorResponse> handleAcquiringBankError(AcquiringBankException e) {
+    log.error("Acquiring bank error", e);
+    return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+        .body(new ErrorResponse("Payment could not be processed due to an upstream error. Please retry later."));
   }
 }
