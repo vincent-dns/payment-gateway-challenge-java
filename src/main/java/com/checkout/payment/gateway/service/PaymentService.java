@@ -1,7 +1,7 @@
 package com.checkout.payment.gateway.service;
 
 import com.checkout.payment.gateway.exception.PaymentNotFoundException;
-import com.checkout.payment.gateway.model.Payment;
+import com.checkout.payment.gateway.domain.Payment;
 import com.checkout.payment.gateway.model.PaymentRequest;
 import com.checkout.payment.gateway.model.PaymentResponse;
 import com.checkout.payment.gateway.repository.PaymentRepository;
@@ -20,18 +20,18 @@ public class PaymentService {
     this.paymentRepository = Objects.requireNonNull(paymentRepository);
   }
 
-  public PaymentResponse getPaymentById(UUID id) {
+  public PaymentResponse getPayment(UUID id) {
     log.debug("Requesting access to to payment with ID {}", id);
     Payment payment = paymentRepository.get(id)
         .orElseThrow(() -> new PaymentNotFoundException(id));
     return PaymentResponse.from(payment);
   }
 
-  public PaymentResponse process(PaymentRequest request) {
+  public PaymentResponse processPayment(PaymentRequest request, String idempotencyKey) {
     return null;
   }
 
-  public UUID processPayment(PaymentRequest request) {
-    return UUID.randomUUID();
-  }
+//  public UUID processPayment(PaymentRequest request) {
+//    return UUID.randomUUID();
+//  }
 }

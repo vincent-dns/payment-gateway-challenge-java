@@ -1,43 +1,47 @@
 package com.checkout.payment.gateway.model;
 
+import com.checkout.payment.gateway.domain.Payment;
 import com.checkout.payment.gateway.enums.PaymentStatus;
-import lombok.Getter;
-import lombok.Setter;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Builder;
+import lombok.Value;
 import java.util.UUID;
 
-@Setter
-@Getter
-public final class PaymentResponse {
+@Value
+@Builder
+public class PaymentResponse {
 
-  private UUID id;
+  UUID id;
 
-  private PaymentStatus status;
+  PaymentStatus status;
 
-  private int cardNumberLastFour;
+  @JsonProperty("card_number_last_four")
+  String cardNumberLastFour;
 
-  private int expiryMonth;
+  @JsonProperty("expiry_month")
+  int expiryMonth;
 
-  private int expiryYear;
+  @JsonProperty("expiry_year")
+  int expiryYear;
 
-  private String currency;
+  String currency;
 
-  private int amount;
+  long amount;
 
-
-  @Override
-  public String toString() {
-    return "GetPaymentResponse{" +
-        "id=" + id +
-        ", status=" + status +
-        ", cardNumberLastFour=" + cardNumberLastFour +
-        ", expiryMonth=" + expiryMonth +
-        ", expiryYear=" + expiryYear +
-        ", currency='" + currency + '\'' +
-        ", amount=" + amount +
-        '}';
-  }
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  String reference;
 
   public static PaymentResponse from(Payment payment) {
-    return new PaymentResponse();
+    return PaymentResponse.builder()
+        .id(payment.getId())
+        .status(payment.getStatus())
+        .cardNumberLastFour(payment.getCardNumberLastFour())
+        .expiryMonth(payment.getExpiryMonth())
+        .expiryYear(payment.getExpiryYear())
+        .currency(payment.getCurrency())
+        .amount(payment.getAmount())
+        .reference(payment.getMerchantReference())
+        .build();
   }
 }

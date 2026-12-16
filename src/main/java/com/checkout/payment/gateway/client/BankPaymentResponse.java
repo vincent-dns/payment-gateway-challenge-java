@@ -8,7 +8,7 @@ import lombok.Setter;
 @Getter
 public final class BankPaymentResponse {
 
-  private boolean authorized;
+  private Boolean authorized;
 
   @JsonProperty("authorization_code")
   private String authorizationCode;
