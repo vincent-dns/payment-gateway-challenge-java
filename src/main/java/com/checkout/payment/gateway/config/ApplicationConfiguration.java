@@ -1,5 +1,6 @@
-package com.checkout.payment.gateway.configuration;
+package com.checkout.payment.gateway.config;
 
+import java.time.Clock;
 import java.time.Duration;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
@@ -15,5 +16,10 @@ public class ApplicationConfiguration {
         .setConnectTimeout(Duration.ofMillis(10000))
         .setReadTimeout(Duration.ofMillis(10000))
         .build();
+  }
+
+  @Bean
+  public Clock clock() {
+    return Clock.systemUTC();
   }
 }
