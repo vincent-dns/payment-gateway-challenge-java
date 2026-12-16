@@ -1,20 +1,11 @@
 package com.checkout.payment.gateway.model;
 
-import lombok.Getter;
+import lombok.Value;
 
-@Getter
-public final class ErrorResponse {
+@Value
+public class ErrorResponse {
 
-  private final String message;
+  ErrorCode code;
 
-  public ErrorResponse(String message) {
-    this.message = message;
-  }
-
-  @Override
-  public String toString() {
-    return "ErrorResponse{" +
-        "message='" + message + '\'' +
-        '}';
-  }
+  String message;
 }

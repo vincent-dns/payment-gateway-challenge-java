@@ -9,22 +9,38 @@ import java.util.Map;
 @Component
 public class PaymentMetrics {
 
-  private static final String PAYMENTS_PROCESSED = "payments.processed";
+  static final String PAYMENTS_PROCESSED = "payments.processed";
 
-  private static final String OUTCOME_TAG = "outcome";
+  static final String PAYMENTS_RETRIEVED = "payments.retrieved";
 
-  private final Map<PaymentOutcome, Counter> counters = new EnumMap<>(PaymentOutcome.class);
+  static final String OUTCOME_TAG = "outcome";
+
+  static final String RESULT_TAG = "result";
+
+  private final Map<PaymentOutcome, Counter> processedCounters = new EnumMap<>(PaymentOutcome.class);
+
+  private final Map<RetrievalResult, Counter> retrievedCounters = new EnumMap<>(RetrievalResult.class);
 
   public PaymentMetrics(MeterRegistry registry) {
     for (PaymentOutcome outcome : PaymentOutcome.values()) {
-      counters.put(outcome, Counter.builder(PAYMENTS_PROCESSED)
+      processedCounters.put(outcome, Counter.builder(PAYMENTS_PROCESSED)
           .description("Number of payment requests by outcome")
           .tag(OUTCOME_TAG, outcome.tagValue())
+          .register(registry));
+    }
+    for (RetrievalResult result : RetrievalResult.values()) {
+      retrievedCounters.put(result, Counter.builder(PAYMENTS_RETRIEVED)
+          .description("Number of payment retrievals by result")
+          .tag(RESULT_TAG, result.tagValue())
           .register(registry));
     }
   }
 
   public void record(PaymentOutcome outcome) {
-    counters.get(outcome).increment();
+    processedCounters.get(outcome).increment();
+  }
+
+  public void record(RetrievalResult result) {
+    retrievedCounters.get(result).increment();
   }
 }

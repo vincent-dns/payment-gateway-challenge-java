@@ -11,10 +11,12 @@ import com.checkout.payment.gateway.model.PaymentRequest;
 import com.checkout.payment.gateway.model.PaymentResponse;
 import com.checkout.payment.gateway.observability.PaymentMetrics;
 import com.checkout.payment.gateway.observability.PaymentOutcome;
+import com.checkout.payment.gateway.observability.RetrievalResult;
 import com.checkout.payment.gateway.repository.PaymentRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.YearMonth;
+import java.util.Optional;
 import java.util.UUID;
 import com.checkout.payment.gateway.util.CardNumbers;
 import lombok.RequiredArgsConstructor;
@@ -36,9 +38,14 @@ public class PaymentService {
 
   public PaymentResponse getPayment(UUID id) {
     log.debug("Requesting access to to payment with ID {}", id);
-    Payment payment = paymentRepository.get(id)
-        .orElseThrow(() -> new PaymentNotFoundException(id));
-    return PaymentResponse.from(payment);
+    Optional<Payment> payment = paymentRepository.get(id);
+    if (payment.isEmpty()) {
+      paymentMetrics.record(RetrievalResult.NOT_FOUND);
+      log.info("Payment not found id={}", id);
+      throw new PaymentNotFoundException(id);
+    }
+    paymentMetrics.record(RetrievalResult.FOUND);
+    return PaymentResponse.from(payment.get());
   }
 
   public PaymentResponse processPayment(PaymentRequest request, String idempotencyKey) {

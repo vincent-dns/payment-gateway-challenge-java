@@ -1,18 +1,21 @@
 package com.checkout.payment.gateway.model;
 
 import com.checkout.payment.gateway.enums.PaymentStatus;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Value;
 import java.util.List;
 
-@Getter
-@Setter
-@AllArgsConstructor
+@Value
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class RejectedResponse {
 
-  private PaymentStatus status;
+  PaymentStatus status;
 
-  private List<String> errors;
+  List<String> errors;
+
+  public static RejectedResponse of(List<String> errors) {
+    return new RejectedResponse(PaymentStatus.REJECTED, List.copyOf(errors));
+  }
 
 }

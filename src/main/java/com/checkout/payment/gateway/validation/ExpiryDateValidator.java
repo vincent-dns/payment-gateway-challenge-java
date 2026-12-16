@@ -21,7 +21,7 @@ public class ExpiryDateValidator implements ConstraintValidator<ValidExpiryDate,
     }
     Integer month = request.getExpiryMonth();
     Integer year = request.getExpiryYear();
-    if (month == null || year == null || month < 1 || month > 12) {
+    if (month == null || year == null || month < 1 || month > 12 || year < 1000 || year > 9999) {
       return true;
     }
     boolean valid = !YearMonth.of(year, month).isBefore(YearMonth.now(clock));

@@ -34,18 +34,21 @@ public final class PaymentRequest {
 
   @ToString.Include
   @NotNull(message = "expiry_year is required")
+  @Min(value = 1000, message = "expiry_year must be a 4-digit year")
+  @Max(value = 9999, message = "expiry_year must be a 4-digit year")
   @JsonProperty("expiry_year")
   private Integer expiryYear;
 
   @ToString.Include
-  @NotBlank(message = "currency is required")
+  @NotNull(message = "currency is required")
+  @Size(min = 3, max = 3, message = "currency must be a 3-character ISO 4217 code")
   @Pattern(regexp = "USD|GBP|EUR", message = "currency must be one of USD, GBP, EUR")
   private String currency;
 
   @ToString.Include
   @NotNull(message = "amount is required")
   @Positive(message = "amount must be a positive integer in minor currency units")
-  private Integer amount;
+  private Long amount;
 
   @NotBlank(message = "cvv is required")
   @Pattern(regexp = "\\d{3,4}", message = "cvv must be 3-4 numeric characters")
