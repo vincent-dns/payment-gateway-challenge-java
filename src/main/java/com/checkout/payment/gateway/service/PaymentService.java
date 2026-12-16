@@ -2,7 +2,7 @@ package com.checkout.payment.gateway.service;
 
 import com.checkout.payment.gateway.client.AcquiringBankClient;
 import com.checkout.payment.gateway.client.BankAuthorizationResult;
-import com.checkout.payment.gateway.client.CardPayment;
+import com.checkout.payment.gateway.client.BankAuthorizationRequest;
 import com.checkout.payment.gateway.enums.PaymentStatus;
 import com.checkout.payment.gateway.exception.AcquiringBankException;
 import com.checkout.payment.gateway.exception.PaymentNotFoundException;
@@ -23,6 +23,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+/**
+ * Requests bank authorization and stores both approvals and declines.
+ * Bank errors propagate without creating a payment record.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -48,8 +52,13 @@ public class PaymentService {
     return PaymentResponse.from(payment.get());
   }
 
+  /**
+   * @param request validated payment details
+   * @param idempotencyKey currently unused. Repeated calls submit separate authorizations.
+   * @return the stored payment mapped to the API response
+   */
   public PaymentResponse processPayment(PaymentRequest request, String idempotencyKey) {
-    CardPayment cardPayment = CardPayment.builder()
+    BankAuthorizationRequest authorizationRequest = BankAuthorizationRequest.builder()
         .cardNumber(request.getCardNumber())
         .expiryDate(YearMonth.of(request.getExpiryYear(), request.getExpiryMonth()))
         .currency(request.getCurrency())
@@ -60,7 +69,7 @@ public class PaymentService {
     BankAuthorizationResult authorizationResult;
 
     try {
-      authorizationResult = bankClient.authorize(cardPayment);
+      authorizationResult = bankClient.authorize(authorizationRequest);
     } catch (AcquiringBankException e) {
       paymentMetrics.record(PaymentOutcome.BANK_ERROR);
       throw e;

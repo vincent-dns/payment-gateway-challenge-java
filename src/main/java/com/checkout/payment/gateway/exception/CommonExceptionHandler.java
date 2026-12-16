@@ -11,12 +11,17 @@ import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import java.util.List;
 
+/**
+ * Maps gateway exceptions to HTTP responses and counts requests rejected
+ * during JSON parsing or validation.
+ */
 @Slf4j
 @RestControllerAdvice
 @RequiredArgsConstructor
@@ -58,8 +63,21 @@ public class CommonExceptionHandler {
 
   @ExceptionHandler(AcquiringBankException.class)
   public ResponseEntity<ErrorResponse> handleAcquiringBankError(AcquiringBankException e) {
-    log.error("Acquiring bank error", e);
-    return error(HttpStatus.BAD_GATEWAY, ErrorCode.ACQUIRING_BANK_UNAVAILABLE, "Payment could not be processed due to an upstream error. Please retry later.");
+    log.error("Acquiring bank error type={}", e.getErrorType());
+    HttpStatus status = switch (e.getErrorType()) {
+      // Pool exhaustion is local capacity pressure, before a bank request is sent.
+      case CONNECTION_POOL_TIMEOUT, UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+      case CONNECT_TIMEOUT, READ_TIMEOUT -> HttpStatus.GATEWAY_TIMEOUT;
+      case INVALID_REQUEST, COMMUNICATION_ERROR, INVALID_RESPONSE -> HttpStatus.BAD_GATEWAY;
+    };
+    return error(status, ErrorCode.ACQUIRING_BANK_UNAVAILABLE,
+        "The payment outcome could not be confirmed.");
+  }
+
+  /** No response body can be sent when the client does not accept JSON. */
+  @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+  public ResponseEntity<Void> handleNotAcceptable(HttpMediaTypeNotAcceptableException e) {
+    return ResponseEntity.status(e.getStatusCode()).headers(e.getHeaders()).build();
   }
 
   @ExceptionHandler(Exception.class)

@@ -12,6 +12,19 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 public class CardNumbersTest {
 
+  @ParameterizedTest(name = "invalid card input #{index}")
+  @ValueSource(strings = {
+      "A222405343248877", "222240534324ABCD", "222240534324 877", "222240534324-877",
+      "222240534324\n877", "222240534324\r877", "222240534324\t877", "222240534324\000877",
+      "2222405343248877\n", "222240534324\uFF11877"
+  })
+  void neverExposesMalformedInput(String cardNumber) {
+    assertThat(CardNumbers.mask(cardNumber)).isNull();
+    assertThatThrownBy(() -> CardNumbers.lastFour(cardNumber))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageNotContaining(cardNumber);
+  }
+
   @Nested
   class LastFour {
 
@@ -49,6 +62,12 @@ public class CardNumbersTest {
   @Nested
   class Mask {
 
+    @ParameterizedTest
+    @ValueSource(strings = {"12345678900000", "1234567890123450000"})
+    void masksFullCardNumbersAtLengthBoundaries(String cardNumber) {
+      assertThat(CardNumbers.mask(cardNumber)).isEqualTo("****0000");
+    }
+
     @Test
     void masksAllButLastFourDigits() {
       assertThat(CardNumbers.mask("2222405343248877"))
@@ -63,7 +82,7 @@ public class CardNumbersTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"", "1", "123"})
+    @ValueSource(strings = {"", "1", "123", "1234", "1234567890123", "12345678901234567890"})
     void returnsNullWhenInputCannotBeMaskedSafely(String cardNumber) {
       assertThat(CardNumbers.mask(cardNumber)).isNull();
     }

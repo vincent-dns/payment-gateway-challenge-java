@@ -2,7 +2,7 @@ package com.checkout.payment.gateway.client.simulator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.checkout.payment.gateway.client.CardPayment;
+import com.checkout.payment.gateway.client.BankAuthorizationRequest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.YearMonth;
@@ -17,8 +17,8 @@ public class SimulatorBankRequestTest {
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   @Test
-  void mapsAllFieldsFromCardPayment() {
-    SimulatorBankRequest request = SimulatorBankRequest.from(cardPayment(YearMonth.of(2030, 4)));
+  void mapsAllFieldsFromBankAuthorizationRequest() {
+    SimulatorBankRequest request = SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
 
     assertThat(request.getCardNumber()).isEqualTo(CARD_NUMBER);
     assertThat(request.getCurrency()).isEqualTo("GBP");
@@ -28,21 +28,21 @@ public class SimulatorBankRequestTest {
 
   @Test
   void formatsSingleDigitMonthWithLeadingZero() {
-    SimulatorBankRequest request = SimulatorBankRequest.from(cardPayment(YearMonth.of(2030, 4)));
+    SimulatorBankRequest request = SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
 
     assertThat(request.getExpiryDate()).isEqualTo("04/2030");
   }
 
   @Test
   void formatsTwoDigitMonthUnchanged() {
-    SimulatorBankRequest request = SimulatorBankRequest.from(cardPayment(YearMonth.of(2031, 12)));
+    SimulatorBankRequest request = SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2031, 12)));
 
     assertThat(request.getExpiryDate()).isEqualTo("12/2031");
   }
 
   @Test
   void serializesToSimulatorJsonContract() throws Exception {
-    SimulatorBankRequest request = SimulatorBankRequest.from(cardPayment(YearMonth.of(2030, 4)));
+    SimulatorBankRequest request = SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
 
     JsonNode json = objectMapper.readTree(objectMapper.writeValueAsString(request));
 
@@ -56,7 +56,7 @@ public class SimulatorBankRequestTest {
 
   @Test
   void toStringMasksCardNumberAndOmitsCvv() {
-    SimulatorBankRequest request = SimulatorBankRequest.from(cardPayment(YearMonth.of(2030, 4)));
+    SimulatorBankRequest request = SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
 
     String text = request.toString();
 
@@ -68,8 +68,14 @@ public class SimulatorBankRequestTest {
         .contains("GBP");
   }
 
-  private static CardPayment cardPayment(YearMonth expiry) {
-    return CardPayment.builder()
+  @Test
+  void builderHidesSensitiveFields() {
+    var builder = SimulatorBankRequest.builder().cardNumber(CARD_NUMBER).cvv(CVV);
+    assertThat(builder.toString()).doesNotContain(CARD_NUMBER, CVV);
+  }
+
+  private static BankAuthorizationRequest authorizationRequest(YearMonth expiry) {
+    return BankAuthorizationRequest.builder()
         .cardNumber(CARD_NUMBER)
         .expiryDate(expiry)
         .currency("GBP")

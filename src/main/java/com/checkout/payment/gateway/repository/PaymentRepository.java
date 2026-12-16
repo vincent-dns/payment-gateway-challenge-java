@@ -8,6 +8,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
+/**
+ * Stores payments by ID in memory. Each application instance has its own records,
+ * which are lost on restart.
+ */
 @Slf4j
 @Repository
 public class PaymentRepository {

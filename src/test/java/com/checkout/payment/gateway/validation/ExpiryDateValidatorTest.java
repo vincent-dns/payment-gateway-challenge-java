@@ -37,25 +37,25 @@ public class ExpiryDateValidatorTest {
 
     @ParameterizedTest(name = "{0}/{1} is valid")
     @CsvSource({
-        "6, 2026",    // current month: a card is valid until the end of its expiry month
         "7, 2026",    // next month
         "1, 2027",    // next year
         "12, 2035"    // far future
     })
-    void acceptsCurrentAndFutureMonths(int month, int year) {
+    void acceptsFutureMonths(int month, int year) {
       ConstraintValidatorContext context = mock(ConstraintValidatorContext.class, RETURNS_DEEP_STUBS);
 
       assertThat(validator.isValid(request(month, year), context)).isTrue();
       verify(context, never()).buildConstraintViolationWithTemplate(anyString());
     }
 
-    @ParameterizedTest(name = "{0}/{1} is expired")
+    @ParameterizedTest(name = "{0}/{1} is not in the future")
     @CsvSource({
+        "6, 2026",    // current month
         "5, 2026",    // previous month
         "12, 2025",   // December last year (year boundary)
         "6, 2025"     // same month last year
     })
-    void rejectsPastMonths(int month, int year) {
+    void rejectsCurrentAndPastMonths(int month, int year) {
       ConstraintValidatorContext context = mock(ConstraintValidatorContext.class, RETURNS_DEEP_STUBS);
 
       assertThat(validator.isValid(request(month, year), context)).isFalse();
@@ -96,8 +96,10 @@ public class ExpiryDateValidatorTest {
     }
 
     @Test
-    void acceptsCardExpiringThisMonth() {
-      assertThat(validator.validate(validRequest(6, 2026))).isEmpty();
+    void rejectsCardExpiringThisMonth() {
+      assertThat(validator.validate(validRequest(6, 2026)))
+          .extracting(ConstraintViolation::getMessage)
+          .containsExactly("Card expiry date must be in the future");
     }
 
     @Test
