@@ -11,16 +11,19 @@ import com.checkout.payment.gateway.observability.PaymentMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -29,6 +32,17 @@ public class CommonExceptionHandlerTest {
   private final MeterRegistry registry = new SimpleMeterRegistry();
 
   private final CommonExceptionHandler handler = new CommonExceptionHandler(new PaymentMetrics(registry));
+
+  @Test
+  void preservesAllSupportedMethodsInAllowHeader() {
+    var exception = new HttpRequestMethodNotSupportedException("PUT", List.of("GET", "POST"));
+
+    var response = handler.handleUnexpected(exception);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+    assertThat(response.getHeaders().getAllow()).containsExactlyInAnyOrder(HttpMethod.GET, HttpMethod.POST);
+    assertThat(response.getBody().getCode()).isEqualTo(ErrorCode.INVALID_REQUEST);
+  }
 
   @Test
   void paymentNotFoundReturns404WithErrorCode() {

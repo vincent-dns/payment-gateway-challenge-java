@@ -84,6 +84,7 @@ public class CommonExceptionHandler {
   public ResponseEntity<ErrorResponse> handleUnexpected(Exception e) {
     if (e instanceof org.springframework.web.ErrorResponse springError) {
       return ResponseEntity.status(springError.getStatusCode())
+          .headers(springError.getHeaders())
           .body(new ErrorResponse(ErrorCode.INVALID_REQUEST, springError.getBody().getDetail()));
     }
     log.error("Unexpected error", e);

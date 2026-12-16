@@ -6,7 +6,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.checkout.payment.gateway.client.AcquiringBankClient;
@@ -14,11 +17,13 @@ import com.checkout.payment.gateway.client.BankAuthorizationResult;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -37,6 +42,16 @@ class PaymentMediaTypeTest {
 
   @MockBean
   private AcquiringBankClient bank;
+
+  @ParameterizedTest
+  @CsvSource({"'', POST", "/550e8400-e29b-41d4-a716-446655440000, GET"})
+  void unsupportedPutReturnsAllowedMethodForRoute(String suffix, String allowedMethod) throws Exception {
+    mvc.perform(put(PATH + suffix).accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isMethodNotAllowed())
+        .andExpect(header().string(HttpHeaders.ALLOW, allowedMethod))
+        .andExpect(jsonPath("$.code").value("invalid_request"));
+    verifyNoInteractions(bank);
+  }
 
   @ParameterizedTest
   @ValueSource(strings = {"application/xml", "text/plain", "application/vnd.example+json"})
