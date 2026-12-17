@@ -14,8 +14,11 @@ public enum ErrorCode {
   /** No stored payment matches the supplied identifier. */
   PAYMENT_NOT_FOUND("payment_not_found"),
 
-  /** Reserved for reuse of an idempotency key with different payment details. */
+  /** The key is in use or bound to different payment details. */
   IDEMPOTENCY_KEY_CONFLICT("idempotency_key_conflict"),
+
+  /** No additional payment keys can be registered. */
+  IDEMPOTENCY_CAPACITY_EXCEEDED("idempotency_capacity_exceeded"),
 
   /** The gateway could not confirm the bank decision. Authorization may have occurred. */
   ACQUIRING_BANK_UNAVAILABLE("acquiring_bank_unavailable"),

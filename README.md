@@ -1,25 +1,364 @@
-# Instructions for candidates
+# Payment Gateway
 
-This is the Java version of the Payment Gateway challenge. If you haven't already read this [README.md](https://github.com/cko-recruitment/) on the details of this exercise, please do so now.
+A Java 17 and Spring Boot service for the [Checkout.com payment gateway assessment](https://github.com/cko-recruitment/#assessment).
+Merchants can submit a card payment and retrieve the bank's decision by payment ID.
+The gateway validates each request before contacting the supplied bank simulator.
 
-## Requirements
-- JDK 17
-- Docker
+**Use synthetic card data only.** This local demo keeps payments in memory and assumes a single
+merchant. Restarting the application clears all payments and idempotency records.
+Use only non-sensitive order identifiers in the optional `reference` field. Both endpoints
+return its value unchanged.
 
-## Template structure
+## Run locally
 
-src/ - A skeleton SpringBoot Application
+Use JDK 17 and Docker with Compose. The repository includes the Gradle wrapper.
+Run these commands from the repository root. If your installation uses the standalone Compose
+command, replace `docker compose` with `docker-compose`.
 
-test/ - Some simple JUnit tests
+```sh
+docker compose up -d bank_simulator
+./gradlew bootRun
+```
 
-imposters/ - contains the bank simulator configuration. Don't change this
+The gateway listens on port **8090**. The simulator uses **8080** for payments and **2525** for
+Mountebank administration. Open [Swagger UI](http://localhost:8090/swagger-ui/index.html)
+or inspect the [OpenAPI document](http://localhost:8090/v3/api-docs).
 
-.editorconfig - don't change this. It ensures a consistent set of rules for submissions when reformatting code
+In a second terminal, check that the gateway is running.
 
-docker-compose.yml - configures the bank simulator
+```sh
+curl -sS http://localhost:8090/actuator/health
+```
 
+To stop the demo, press Ctrl+C in the gateway terminal and run `docker compose down`.
 
-## API Documentation
-For documentation openAPI is included, and it can be found under the following url: **http://localhost:8090/swagger-ui/index.html**
+## Create and retrieve a payment
 
-**Feel free to change the structure of the solution, use a different library etc.**
+### POST /api/v1/payments
+
+This example requests GBP 10.50. The leading zeros in the CVV and card suffix are significant.
+
+```sh
+curl -i -sS http://localhost:8090/api/v1/payments \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -H 'X-Request-Id: demo-001' \
+  -d '{
+    "card_number": "2222405343240001",
+    "expiry_month": 12,
+    "expiry_year": 2099,
+    "currency": "GBP",
+    "amount": 1050,
+    "cvv": "012"
+  }'
+```
+
+Both approvals and declines create a payment. The gateway returns **201 Created** and a
+`Location` header containing its lookup URL. An example response body follows.
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "Authorized",
+  "card_number_last_four": "0001",
+  "expiry_month": 12,
+  "expiry_year": 2099,
+  "currency": "GBP",
+  "amount": 1050
+}
+```
+
+### GET /api/v1/payments/{id}
+
+Copy the URL from the **Location** header into the command below. The example UUID is illustrative.
+A successful lookup returns **200 OK** with the same payment details and makes no bank call.
+
+```sh
+curl -i -sS -H 'Accept: application/json' \
+  http://localhost:8090/api/v1/payments/550e8400-e29b-41d4-a716-446655440000
+```
+
+Use the UUID exactly as returned. An unknown UUID returns 404. Spring also accepts
+some abbreviated UUIDs, so `1-2-3-4-5` can resolve to a lookup and return 404 instead of 400.
+
+### Try each outcome
+
+Change one field in the POST example and compare the result. The
+[bank simulator](imposters/bank_simulator.ejs) uses the final card digit to make its decision.
+
+| Change | Gateway response | Stored payment |
+| --- | --- | --- |
+| Keep the odd ending (1, 3, 5, 7, 9) | 201 · `Authorized` | Yes |
+| Use `2222405343240002` (2, 4, 6, 8) | 201 · `Declined` | Yes |
+| Use `2222405343240000` | 503 · `acquiring_bank_unavailable` | No |
+| Set `amount` to `0` | 400 · `Rejected` | No bank call or payment |
+
+A decline is a bank decision. A rejection means the gateway stopped the request before authorization.
+For example, a zero amount produces this response.
+
+```json
+{
+  "status": "Rejected",
+  "errors": ["amount must be a positive integer in minor currency units"]
+}
+```
+
+## Request contract
+
+Send one JSON object with unique field names. All fields below are required except `reference`.
+
+| Field | JSON type | Rule |
+| --- | --- | --- |
+| `card_number` | String | 14–19 ASCII digits |
+| `expiry_month` | Integer | 1–12 |
+| `expiry_year` | Integer | Four digits. The combined year and month must be strictly after the current UTC month. |
+| `currency` | String | `GBP`, `USD` or `EUR` |
+| `amount` | Integer | Positive minor units within the signed 64-bit range. Decimal and quoted amounts are rejected. |
+| `cvv` | String | 3 or 4 ASCII digits |
+| `reference` | String | Optional merchant reference, up to 50 characters. Stored and returned verbatim. |
+
+**Keep sensitive data out of `reference`.** The gateway does not redact this field.
+For example, copying a full card number into this field exposes it in both the POST
+and GET responses even though `card_number_last_four` itself contains only four digits.
+
+### Errors
+
+| HTTP status | Meaning |
+| --- | --- |
+| 400 | Invalid payment data returns `Rejected` with an `errors` array. Malformed or repeated idempotency keys also return `Rejected`. An unparseable lookup ID returns `invalid_payment_id`. |
+| 404 | No payment exists for the ID (`payment_not_found`). |
+| 405 | Unsupported method. See the `Allow` response header. |
+| 406 | The client does not accept JSON. The response body is empty. |
+| 409 | The key is already processing a payment or the payment details differ (`idempotency_key_conflict`). |
+| 415 | The payment request body requires `Content-Type: application/json`. |
+| 502 | The bank rejected the gateway request, returned an invalid response, or communication failed. |
+| 503 | The bank is unavailable or rate limited, or the connection pool wait timed out. A full key store returns `idempotency_capacity_exceeded`. |
+| 504 | Connecting to the bank or reading its response timed out. |
+| 500 | Unexpected gateway failure (`internal_error`). |
+
+Bank failures share a public error code. Internal failure categories stay in the gateway logs.
+
+```json
+{
+  "code": "acquiring_bank_unavailable",
+  "message": "The payment outcome could not be confirmed."
+}
+```
+
+## Idempotency and retries
+
+The optional `Idempotency-Key` header identifies one payment intent. Send a single UUID
+in `8-4-4-4-12` hexadecimal format. Uppercase and lowercase forms identify the same key.
+Without this header each valid POST starts an independent authorization.
+`X-Request-Id` is for tracing and does not deduplicate payments.
+
+To try a replay, run this example twice against the same running gateway. Both responses
+should have status 201, the same payment ID and the same `Location`. Then change only
+`amount` to `1051` and expect 409. Use a fresh key for a separate payment.
+
+```sh
+curl -i -sS http://localhost:8090/api/v1/payments \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: 5c24f18d-4522-4b07-8f77-c5cc872ccdfb' \
+  -d '{"card_number":"2222405343240001","expiry_month":12,"expiry_year":2099,
+       "currency":"GBP","amount":1050,"cvv":"012"}'
+```
+
+Every retry must pass validation. The gateway compares an HMAC-SHA256 fingerprint of
+the card number, expiry month and year, currency, amount and optional reference.
+Changing only the CVV still replays a completed decision, including a decline.
+
+| Key and request state | Gateway action | New bank call |
+| --- | --- | --- |
+| First use of a valid key with available capacity | Reserve the key and process the payment | Yes |
+| Different fingerprint for a known key | Return 409 | No |
+| Matching payment in progress | Return 409 immediately | No |
+| Matching completed payment | Return 201 with the original decision and ID | No |
+| Previous connection pool timeout | Allow one matching request to try again | Yes |
+| Previous outcome uncertain | Return the corresponding error | No |
+| New key at capacity | Return 503 and keep existing records | No |
+
+**Do not switch keys to retry an uncertain payment.** The bank may already have
+authorized it. A connection pool timeout occurs before the request is sent. Other
+bank errors, including the simulator's 503 for cards ending in zero, block another
+authorization with that key. A 503 alone does not tell the merchant which case occurred.
+
+Keys have no expiry and belong to one running instance. Restarting the service or
+routing a retry to another instance loses this protection. The gateway does not
+reconcile uncertain outcomes with the bank.
+
+## Architecture
+
+The gateway uses the same service and in-memory repository for creation and lookup.
+Only creation calls the bank. The dashed arrow identifies the simulator implementation
+of the bank interface.
+
+```mermaid
+flowchart TD
+    Merchant[Merchant application]
+    subgraph Gateway[Payment gateway · Spring Boot · 8090]
+        Web[Spring MVC and request validation]
+        Controller[PaymentController]
+        Service[PaymentService]
+        Fingerprint[PaymentFingerprint]
+        Keys[(IdempotencyStore in memory)]
+        Store[(PaymentRepository in memory)]
+        Port[AcquiringBankClient]
+        Adapter[SimulatorBankClient]
+        Errors[CommonExceptionHandler]
+
+        Web -->|Valid request| Controller
+        Web -->|Exceptions| Errors
+        Controller --> Service
+        Service -->|Save or look up by UUID| Store
+        Service -->|Fingerprint keyed requests| Fingerprint
+        Service -->|Reserve or replay| Keys
+        Service -->|New authorization only| Port
+        Adapter -. implements .-> Port
+    end
+    Merchant -->|POST or GET| Web
+    Adapter -->|POST /payments| Bank[Bank simulator · 8080]
+```
+
+## Payment sequence
+
+The sequence shows the possible outcomes of a keyed payment or retry. A request without a key
+skips the idempotency store and follows the authorization path directly.
+
+```mermaid
+sequenceDiagram
+    participant M as Merchant
+    participant A as Gateway API
+    participant S as PaymentService
+    participant I as IdempotencyStore
+    participant B as Bank simulator
+    participant R as PaymentRepository
+
+    M->>A: POST /api/v1/payments with valid key
+    A->>A: Parse JSON and validate payment
+    alt Invalid payment data
+        A-->>M: 400 Rejected
+    else Valid payment data
+        A->>S: Process payment
+        S->>S: Compute fingerprint
+        S->>I: Reserve key or check previous attempt
+        alt Mismatch or payment in progress
+            I-->>S: Conflict
+            S-->>A: Key conflict
+            A-->>M: 409 Conflict
+        else New key at capacity
+            I-->>S: Capacity exceeded
+            S-->>A: Cannot reserve key
+            A-->>M: 503 Service Unavailable
+        else Matching completed payment
+            I-->>S: Stored decision
+            S-->>A: Original payment ID and details
+            A-->>M: 201 Created with original resource URL
+        else Matching uncertain outcome
+            I-->>S: Replay error
+            S-->>A: Previous failure
+            A-->>M: Corresponding 5xx response
+        else New or retryable payment
+            I-->>S: Run payment operation
+            S->>B: POST /payments via SimulatorBankClient
+            alt Valid approval or decline
+                B-->>S: HTTP 200 with bank decision
+                S->>R: Save payment with new UUID and last four digits
+                S->>I: Record completed response
+                S-->>A: Payment details
+                A-->>M: 201 Created with Location
+            else Bank call fails
+                S->>I: Mark pool timeout retryable or outcome unknown
+                S-->>A: Bank error
+                A-->>M: 502, 503 or 504
+            end
+        end
+    end
+    opt Merchant has a payment ID
+        M->>A: GET the Location URL
+        A->>S: Look up payment by UUID
+        S->>R: Find payment
+        R-->>S: Stored payment or no match
+        S-->>A: Payment or lookup error
+        A-->>M: 200 OK or 404 Not Found
+    end
+```
+
+## Design and assumptions
+
+- **Validation.** Spring MVC and Jakarta Validation check input before the service calls the bank.
+  An injected UTC clock makes month boundaries reproducible in tests. Integer minor units avoid
+  rounding errors. The gateway requires a positive amount, a four-digit year and one
+  of three currencies. These choices narrow the inputs accepted by the demo.
+- **Bank integration.** `PaymentService` depends on `AcquiringBankClient`. The simulator adapter
+  formats expiry as `MM/yyyy` and posts to `/payments`. It accepts a decision only with HTTP 200
+  and a JSON boolean. Approval also requires a nonblank authorization code. Automatic HTTP retries
+  and redirects are disabled to avoid replaying authorization requests.
+- **Storage.** After a bank decision, the service assigns a UUID and saves the payment in a
+  process-local `ConcurrentHashMap`. The card number field contributes only its last four digits
+  to the record. The CVV is used for authorization and omitted from the payment record.
+- **Scope.** There is no merchant authentication or ownership check. The service has no durable
+  record of in-flight attempts. A production design would need merchant-scoped access, durable
+  idempotency and reconciliation of uncertain bank outcomes before retrying.
+
+## Tests and coverage
+
+```sh
+./gradlew test
+./gradlew build
+```
+
+The automated suite runs without Docker. It uses JUnit 5, MockMvc, mocked bank responses and a
+local HTTP server for timeout and retry behavior. Service tests cover concurrent requests, fingerprint conflicts, error replay and
+storage failures after approval. MockMvc tests check that a replay preserves the response
+and resource URL. The manual examples above exercise the supplied
+Docker simulator. The build also produces an executable Spring Boot JAR under `build/libs/`.
+
+| Report | Local path after running tests |
+| --- | --- |
+| JUnit | `build/reports/tests/test/index.html` |
+| JaCoCo HTML | `build/reports/jacoco/test/html/index.html` |
+| JaCoCo XML | `build/reports/jacoco/test/jacocoTestReport.xml` |
+
+## Configuration and diagnostics
+
+Bank defaults are in [application.properties](src/main/resources/application.properties).
+The [idempotency store](src/main/java/com/checkout/payment/gateway/idempotency/IdempotencyStore.java)
+defines the default key limit.
+To use another simulator, run `BANK_URL=http://localhost:8081 ./gradlew bootRun`.
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `idempotency.max-entries` | `10000` | Maximum number of distinct keys per instance. Must be positive. |
+| `bank.url` | `http://localhost:8080` | Simulator base URL |
+| `bank.http.connection-request-timeout` | `2s` | Wait for a pooled connection |
+| `bank.http.connect-timeout` | `3s` | Establish a connection |
+| `bank.http.read-timeout` | `10s` | Wait for bank response data |
+| `bank.http.max-connections` | `50` | Total pool capacity |
+| `bank.http.max-connections-per-route` | `20` | Per-route connection limit |
+
+Timeouts must be at least 1 ms and pool limits must be positive. The three timeouts apply to
+individual stages of the call. They do not impose a single end-to-end deadline.
+
+Use the response's `X-Request-Id` to find related log entries in `logs/payment-gateway.log`.
+The gateway reuses a valid incoming ID or generates one. Micrometer tracks `payments.processed`
+by outcome and `payments.retrieved` by lookup result. The `payments.idempotency` counter
+uses `result=Hit` for replayed decisions (`reason=Completed`) and replayed errors
+(`reason=Unknown`), and `result=Conflict` for `InProgress` or `PayloadMismatch`.
+New authorizations and retries after a pool timeout increment neither category. Inspect the
+[metrics](http://localhost:8090/actuator/metrics) or the
+[Prometheus endpoint](http://localhost:8090/actuator/prometheus).
+
+### Optional local monitoring
+
+The [monitoring stack](observability/docker-compose.yml) enables anonymous Grafana administrator
+access. Run it only in an isolated development environment.
+
+```sh
+docker compose -f observability/docker-compose.yml up -d
+```
+
+Open [Prometheus](http://localhost:9090/targets) to check the gateway scrape target.
+In [Grafana](http://localhost:3000), add a Prometheus data source using
+`http://prometheus:9090`. Stop the stack with
+`docker compose -f observability/docker-compose.yml down`.

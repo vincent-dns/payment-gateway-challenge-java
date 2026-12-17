@@ -21,6 +21,8 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 /**
  * Handles JSON requests under {@code /api/v1/payments}.
  * Both approved and declined payments can be retrieved by their gateway ID.
+ * Payment creation supports optional idempotency within one running gateway
+ * instance. Other instances do not share keys, and a restart clears them.
  * Spring MVC checks the requested response format before invoking either endpoint.
  */
 @RestController
@@ -49,16 +51,34 @@ public class PaymentController {
   /**
    * Submits a validated card payment for authorization and returns the bank decision.
    *
-   * <p>Malformed or invalid payment data results in HTTP 400 before the bank
-   * is contacted. A bank decline creates a payment that can be retrieved later.
+   * <p>Without an {@code Idempotency-Key}, each valid submission starts a separate
+   * authorization. To retry one payment intent, send the same key on every attempt,
+   * including the first. Invalid payment data, malformed keys and repeated key
+   * headers result in HTTP 400 before the bank is contacted.
    *
-   * @param idempotencyKey optional {@code Idempotency-Key} header. The service currently
-   *     ignores this value, so repeated submissions can trigger separate authorizations.
+   * <p>Every retry must pass validation. The gateway compares the card number,
+   * expiry date, currency, amount and merchant reference. The CVV is validated
+   * but excluded from this comparison. A matching retry of a completed payment
+   * returns the original approval or decline and payment ID without contacting
+   * the bank again.
+   *
+   * <p>After a connection pool timeout, a matching retry may start a new
+   * authorization. If the previous outcome is uncertain, the gateway returns
+   * an error without resubmitting. Changing the key could cause a second charge.
+   *
+   * @param idempotencyKey optional single UUID in {@code 8-4-4-4-12} hexadecimal
+   *     format, compared case-insensitively
    * @param request the merchant's JSON payment request
    * @return HTTP 201 with the payment details and a {@code Location} header
    *     pointing to the resource served by {@link #getPayment(UUID)}
+   * @throws com.checkout.payment.gateway.exception.InvalidIdempotencyKeyException
+   *     if the key is malformed or repeated (HTTP 400)
+   * @throws com.checkout.payment.gateway.exception.IdempotencyKeyConflictException
+   *     if the key is bound to different details or is still being processed (HTTP 409)
+   * @throws com.checkout.payment.gateway.idempotency.IdempotencyStore.CapacityExceededException
+   *     if the store cannot accept a new key (HTTP 503). Existing keys remain usable.
    * @throws com.checkout.payment.gateway.exception.AcquiringBankException
-   *     if the gateway cannot obtain a complete authorization result
+   *     if authorization fails or a previous bank error is replayed
    */
   @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<PaymentResponse> processPayment(

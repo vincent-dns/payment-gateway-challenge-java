@@ -1,10 +1,12 @@
 package com.checkout.payment.gateway.exception;
 
+import com.checkout.payment.gateway.idempotency.IdempotencyStore;
 import com.checkout.payment.gateway.model.ErrorCode;
 import com.checkout.payment.gateway.model.ErrorResponse;
 import com.checkout.payment.gateway.model.RejectedResponse;
 import com.checkout.payment.gateway.observability.PaymentMetrics;
 import com.checkout.payment.gateway.observability.PaymentOutcome;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
@@ -16,7 +18,6 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import java.util.List;
 
 /**
  * Maps gateway exceptions to HTTP responses and counts requests rejected
@@ -53,6 +54,18 @@ public class CommonExceptionHandler {
     paymentMetrics.record(PaymentOutcome.REJECTED);
     log.warn("Rejected payment request: malformed request body ({})", e.getClass().getSimpleName());
     return ResponseEntity.badRequest().body(RejectedResponse.of(List.of("Malformed request body")));
+  }
+
+  @ExceptionHandler(InvalidIdempotencyKeyException.class)
+  public ResponseEntity<RejectedResponse> handleInvalidKey(InvalidIdempotencyKeyException e) {
+    paymentMetrics.record(PaymentOutcome.REJECTED);
+    return ResponseEntity.badRequest().body(RejectedResponse.of(List.of(e.getMessage())));
+  }
+
+  @ExceptionHandler(IdempotencyStore.CapacityExceededException.class)
+  public ResponseEntity<ErrorResponse> handleCapacityExceeded() {
+    return error(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.IDEMPOTENCY_CAPACITY_EXCEEDED,
+        "Cannot accept new idempotency keys");
   }
 
   @ExceptionHandler(IdempotencyKeyConflictException.class)

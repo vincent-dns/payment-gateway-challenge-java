@@ -46,6 +46,29 @@ public class PaymentMetricsTest {
   }
 
   @Test
+  void countsHitsAndConflictsIndependentlyFromAuthorizationsAndLookups() {
+    var counters = registry.find("payments.idempotency").counters();
+    assertThat(counters).hasSize(4).allMatch(counter -> counter.count() == 0);
+    metrics.record(IdempotencyResult.COMPLETED);
+    metrics.record(IdempotencyResult.COMPLETED);
+    metrics.record(IdempotencyResult.UNKNOWN);
+    metrics.record(IdempotencyResult.IN_PROGRESS);
+    metrics.record(IdempotencyResult.PAYLOAD_MISMATCH);
+
+    assertThat(idempotencyCount("Hit", "Completed")).isEqualTo(2);
+    assertThat(idempotencyCount("Hit", "Unknown")).isEqualTo(1);
+    assertThat(idempotencyCount("Conflict", "InProgress")).isEqualTo(1);
+    assertThat(idempotencyCount("Conflict", "PayloadMismatch")).isEqualTo(1);
+    assertThat(registry.get("payments.processed").counters()).allMatch(c -> c.count() == 0);
+    assertThat(registry.get("payments.retrieved").counters()).allMatch(c -> c.count() == 0);
+  }
+
+  private double idempotencyCount(String result, String reason) {
+    return registry.get("payments.idempotency").tags("result", result, "reason", reason)
+        .counter().count();
+  }
+
+  @Test
   void usesAgreedMetricAndTagNames() {
     assertThat(registry.find("payments.processed").tag("outcome", "Authorized").counter()).isNotNull();
     assertThat(registry.find("payments.retrieved").tag("result", "NotFound").counter()).isNotNull();
