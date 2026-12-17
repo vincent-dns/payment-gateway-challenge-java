@@ -1,9 +1,9 @@
 package com.checkout.payment.gateway.client;
 
 import com.checkout.payment.gateway.util.CardNumbers;
-import com.checkout.payment.gateway.validation.PaymentPatterns;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.YearMonth;
+import java.util.Objects;
 import lombok.Builder;
 import lombok.ToString;
 import lombok.Value;
@@ -11,8 +11,8 @@ import lombok.Value;
 /**
  * Immutable card details and amount submitted to an acquiring bank.
  *
- * <p>Construction validates field formats and the amount. The gateway checks
- * whether the card has expired using its configured clock before submission.
+ * <p>Callers validate card details, expiry and supported currencies before construction.
+ * The builder requires non-null fields and a positive amount in minor currency units.
  * Only bank adapters should read the full card number and CVV.
  */
 @Value
@@ -35,36 +35,27 @@ public class BankAuthorizationRequest {
   String cvv;
 
   /**
+   * Creates an authorization request from validated payment details.
+   *
    * @param cardNumber 14 to 19 digits
    * @param expiryDate card expiry month with a four-digit year
    * @param currency supported three-letter currency code
    * @param amount positive amount in minor currency units
    * @param cvv three or four digits, including any leading zeros
-   * @throws IllegalArgumentException if a required value is missing or invalid
+   * @throws NullPointerException if the card number, expiry date, currency or CVV is null
+   * @throws IllegalArgumentException if the amount is omitted or non-positive
    */
   @Builder
   private BankAuthorizationRequest(String cardNumber, YearMonth expiryDate,
       String currency, long amount, String cvv) {
-    if (cardNumber == null || !cardNumber.matches(PaymentPatterns.CARD_NUMBER)) {
-      throw new IllegalArgumentException("Card number must contain 14 to 19 digits");
-    }
-    if (expiryDate == null || expiryDate.getYear() < 1000 || expiryDate.getYear() > 9999) {
-      throw new IllegalArgumentException("Expiry date requires a four-digit year");
-    }
-    if (currency == null || !currency.matches(PaymentPatterns.CURRENCY)) {
-      throw new IllegalArgumentException("Unsupported currency");
-    }
+    this.cardNumber = Objects.requireNonNull(cardNumber, "cardNumber");
+    this.expiryDate = Objects.requireNonNull(expiryDate, "expiryDate");
+    this.currency = Objects.requireNonNull(currency, "currency");
+    this.cvv = Objects.requireNonNull(cvv, "cvv");
     if (amount <= 0) {
       throw new IllegalArgumentException("Amount must be positive");
     }
-    if (cvv == null || !cvv.matches(PaymentPatterns.CVV)) {
-      throw new IllegalArgumentException("CVV must contain three or four digits");
-    }
-    this.cardNumber = cardNumber;
-    this.expiryDate = expiryDate;
-    this.currency = currency;
     this.amount = amount;
-    this.cvv = cvv;
   }
 
   @ToString.Include(name = "cardNumber")

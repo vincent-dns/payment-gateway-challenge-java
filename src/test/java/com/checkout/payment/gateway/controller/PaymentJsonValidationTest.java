@@ -69,6 +69,25 @@ class PaymentJsonValidationTest {
     assertRejected(json.toString());
   }
 
+  @ParameterizedTest
+  @CsvSource({
+      "card_number, ''", "card_number, ' '", "card_number, 1234567890123",
+      "card_number, 12345678901234567890", "card_number, 1234567890123a",
+      "cvv, ''", "cvv, ' '", "cvv, 12", "cvv, 12345", "cvv, 12a",
+      "currency, ''", "currency, ' '", "currency, gbp", "currency, XYZ"
+  })
+  void rejectsInvalidCardDetailsAndCurrenciesBeforeAuthorization(String field, String value)
+      throws Exception {
+    var json = mapper.readValue(validBody(), ObjectNode.class);
+    json.put(field, value);
+    assertRejected(json.toString());
+  }
+
+  @Test
+  void rejectsFiveDigitExpiryYearBeforeAuthorization() throws Exception {
+    assertRejected("12", "10000", "");
+  }
+
   @Test
   void rejectsStringExpiryFields() throws Exception {
     assertRejected("\"12\"", "2099", "");

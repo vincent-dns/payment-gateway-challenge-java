@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.YearMonth;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class BankAuthorizationRequestTest {
@@ -20,30 +19,32 @@ class BankAuthorizationRequestTest {
         .currency("EUR").amount(1).cvv(CVV);
   }
 
-  @ParameterizedTest
-  @NullAndEmptySource
-  @ValueSource(strings = {" ", "1234567890123", "12345678901234567890", "1234567890123a"})
-  void rejectsInvalidCardNumbers(String number) {
-    assertThatThrownBy(() -> validRequest().cardNumber(number).build())
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessage("Card number must contain 14 to 19 digits");
+  @Test
+  void rejectsMissingCardNumber() {
+    assertThatThrownBy(() -> validRequest().cardNumber(null).build())
+        .isInstanceOf(NullPointerException.class)
+        .hasMessage("cardNumber");
   }
 
-  @ParameterizedTest
-  @NullAndEmptySource
-  @ValueSource(strings = {" ", "12", "12345", "12a"})
-  void rejectsInvalidCvv(String cvv) {
-    assertThatThrownBy(() -> validRequest().cvv(cvv).build())
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessage("CVV must contain three or four digits");
+  @Test
+  void rejectsMissingExpiryDate() {
+    assertThatThrownBy(() -> validRequest().expiryDate(null).build())
+        .isInstanceOf(NullPointerException.class)
+        .hasMessage("expiryDate");
   }
 
-  @ParameterizedTest
-  @NullAndEmptySource
-  @ValueSource(strings = {" ", "gbp", "XYZ"})
-  void rejectsUnsupportedCurrencies(String currency) {
-    assertThatThrownBy(() -> validRequest().currency(currency).build())
-        .isInstanceOf(IllegalArgumentException.class);
+  @Test
+  void rejectsMissingCurrency() {
+    assertThatThrownBy(() -> validRequest().currency(null).build())
+        .isInstanceOf(NullPointerException.class)
+        .hasMessage("currency");
+  }
+
+  @Test
+  void rejectsMissingCvv() {
+    assertThatThrownBy(() -> validRequest().cvv(null).build())
+        .isInstanceOf(NullPointerException.class)
+        .hasMessage("cvv");
   }
 
   @ParameterizedTest
@@ -54,11 +55,12 @@ class BankAuthorizationRequestTest {
   }
 
   @Test
-  void rejectsMissingOrMalformedExpiry() {
-    assertThatThrownBy(() -> validRequest().expiryDate(null).build())
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> validRequest().expiryDate(YearMonth.of(10000, 1)).build())
-        .isInstanceOf(IllegalArgumentException.class);
+  void rejectsOmittedAmount() {
+    var builder = BankAuthorizationRequest.builder().cardNumber(PAN)
+        .expiryDate(YearMonth.of(2030, 4)).currency("EUR").cvv(CVV);
+    assertThatThrownBy(builder::build)
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("Amount must be positive");
   }
 
   @Test

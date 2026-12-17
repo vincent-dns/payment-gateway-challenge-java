@@ -85,9 +85,10 @@ are also discarded when the container is removed.
 ### POST /api/v1/payments
 
 Both payment endpoints return JSON. Omit `Accept` or allow `application/json`.
-An explicit exclusion such as `Accept: application/json;q=0, */*;q=1` takes precedence
-over the wildcard. The gateway returns 406 with an empty body before authorization
-and leaves the idempotency key available for a corrected request.
+Spring MVC handles content negotiation. An XML-only request (`Accept: application/xml`)
+receives an empty 406 response before authorization and leaves the idempotency key
+available for a corrected request. An explicit `q=0` exclusion for JSON may still
+match the payment endpoint and trigger authorization.
 
 This example requests GBP 10.50. The leading zeros in the CVV and card suffix are significant.
 
@@ -416,9 +417,8 @@ in the same SpotBugs reports. No separate FindSecBugs task is needed.
 | SpotBugs + FindSecBugs application | `build/reports/spotbugs/main.html` | `build/reports/spotbugs/main.xml` |
 | SpotBugs + FindSecBugs tests | `build/reports/spotbugs/test.html` | `build/reports/spotbugs/test.xml` |
 
-Findings are advisory. Review the reports even when the build succeeds. The build
-checks that both SpotBugs reports exist, FindSecBugs is enabled and the XML records
-no analysis errors. Compilation errors and failing tests still fail the build.
+Static analysis findings do not fail the build. Review the generated reports for
+code quality and security issues. Compilation errors and failing tests still fail the build.
 
 ## Configuration and diagnostics
 

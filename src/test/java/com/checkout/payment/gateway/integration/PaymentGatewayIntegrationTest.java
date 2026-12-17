@@ -171,11 +171,11 @@ class PaymentGatewayIntegrationTest {
   }
 
   @Test
-  void excludedJsonDoesNotAuthorizeOrReserveTheKey() {
+  void unsupportedResponseTypeDoesNotAuthorizeOrReserveTheKey() {
     bankResponds(200, "{\"authorized\":true,\"authorization_code\":\"abc\"}");
     var headers = new HttpHeaders();
     headers.setContentType(MediaType.APPLICATION_JSON);
-    headers.set(HttpHeaders.ACCEPT, "application/json;q=0, */*;q=1");
+    headers.set(HttpHeaders.ACCEPT, MediaType.APPLICATION_XML_VALUE);
     headers.set("Idempotency-Key", key);
     var response = gateway.postForEntity(PAYMENTS,
         new HttpEntity<>(payment(APPROVED_SUFFIX), headers), String.class);

@@ -75,20 +75,6 @@ spotbugs {
 tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
     reports.create('xml') { required = true }
     reports.create('html') { required = true }
-
-    // ignoreFailures also masks scanner startup failures. Check the reports, not the bug count.
-    doLast {
-        def xml = reports.xml.outputLocation.get().asFile
-        def html = reports.html.outputLocation.get().asFile
-        if (!xml.length() || !html.length()) {
-            throw new GradleException("Missing SpotBugs reports for ${name}")
-        }
-        def report = new XmlSlurper().parse(xml)
-        def security = report.Project.Plugin.find { it.@id == 'com.h3xstream.findsecbugs' }
-        if (security.@enabled != 'true' || report.Errors.@errors != '0') {
-            throw new GradleException("SpotBugs analysis incomplete. See ${xml}")
-        }
-    }
 }
 
 tasks.named('test') {

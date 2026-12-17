@@ -45,7 +45,6 @@ public final class PaymentRequest {
   @Max(value = 12, message = "expiry_month must be between 1 and 12")
   @NotNull(message = "expiry_month is required")
   @JsonProperty("expiry_month")
-  @JsonDeserialize(using = ExpiryPartDeserializer.class)
   private Integer expiryMonth;
 
   /** Four-digit year that must form a strictly future month with {@code expiryMonth}. */
@@ -54,7 +53,6 @@ public final class PaymentRequest {
   @Min(value = 1000, message = "expiry_year must be a 4-digit year")
   @Max(value = 9999, message = "expiry_year must be a 4-digit year")
   @JsonProperty("expiry_year")
-  @JsonDeserialize(using = ExpiryPartDeserializer.class)
   private Integer expiryYear;
 
   /** Supported ISO 4217 currency code for the payment. */
@@ -68,7 +66,6 @@ public final class PaymentRequest {
   @ToString.Include
   @NotNull(message = "amount is required")
   @Positive(message = "amount must be a positive integer in minor currency units")
-  @JsonDeserialize(using = AmountDeserializer.class)
   private Long amount;
 
   /** Write-only verification code supplied as a string to preserve leading zeros. */
@@ -89,7 +86,12 @@ public final class PaymentRequest {
     return CardNumbers.mask(cardNumber);
   }
 
-  /** Require strings so that leading zeros in card numbers and CVVs are preserved. */
+  /**
+   * Requires card numbers and CVVs to be JSON strings to preserve leading zeros.
+   *
+   * <p>Jackson can convert numbers to strings even when scalar coercion is disabled.
+   * Checking the token before conversion lets Bean Validation check the original digits.
+   */
   static final class CardDigitsDeserializer extends JsonDeserializer<String> {
     /** Reads a JSON string. Field validation checks the digit count and format. */
     @Override
@@ -99,31 +101,6 @@ public final class PaymentRequest {
         return context.reportInputMismatch(String.class, "Card details must be JSON strings");
       }
       return parser.getText();
-    }
-  }
-
-  /** Validate the token type before applying the month and year range constraints. */
-  static final class ExpiryPartDeserializer extends JsonDeserializer<Integer> {
-    /** Reads a month or year without converting strings or truncating decimals. */
-    @Override
-    public Integer deserialize(JsonParser parser, DeserializationContext context)
-        throws IOException {
-      if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
-        return context.reportInputMismatch(Integer.class, "Expiry fields must be JSON integers");
-      }
-      return parser.getIntValue();
-    }
-  }
-
-  /** Reject non-integer JSON tokens before Jackson can truncate minor units. */
-  static final class AmountDeserializer extends JsonDeserializer<Long> {
-    /** Reads a signed 64-bit JSON integer. Field validation enforces positivity. */
-    @Override
-    public Long deserialize(JsonParser parser, DeserializationContext context) throws IOException {
-      if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
-        return context.reportInputMismatch(Long.class, "amount must be a JSON integer");
-      }
-      return parser.getLongValue();
     }
   }
 }
