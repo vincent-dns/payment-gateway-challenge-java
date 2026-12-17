@@ -22,11 +22,12 @@ import org.springframework.stereotype.Component;
 public final class IdempotencyStore {
 
   private final Map<UUID, Entry> entries = new HashMap<>();
+
   private final int maxEntries;
+
   private final PaymentMetrics metrics;
 
-  public IdempotencyStore(@Value("${idempotency.max-entries:10000}") int maxEntries,
-      PaymentMetrics metrics) {
+  public IdempotencyStore(@Value("${idempotency.max-entries:10000}") int maxEntries, PaymentMetrics metrics) {
     if (maxEntries <= 0) {
       throw new IllegalArgumentException("idempotency.max-entries must be positive");
     }
@@ -44,8 +45,7 @@ public final class IdempotencyStore {
    * @throws AcquiringBankException for an initial or replayed bank failure
    * @throws IllegalStateException when replaying an uncertain internal failure
    */
-  public PaymentResponse execute(UUID key, PaymentFingerprint.Digest digest,
-      Supplier<PaymentResponse> operation) {
+  public PaymentResponse execute(UUID key, PaymentFingerprint.Digest digest, Supplier<PaymentResponse> operation) {
     Objects.requireNonNull(key);
     Objects.requireNonNull(digest);
     Objects.requireNonNull(operation);

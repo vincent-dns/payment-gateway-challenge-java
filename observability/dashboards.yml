@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: Payment Gateway
+    type: file
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards

@@ -25,6 +25,10 @@ images, Gradle distribution and dependencies. Start both services with
 docker compose up --build
 ```
 
+The default stack starts only the gateway and simulator. To include Prometheus and Grafana,
+use `docker compose --profile monitoring up --build` instead. See
+[optional local monitoring](#optional-local-monitoring) for verification and shutdown.
+
 The [Dockerfile](Dockerfile) builds the executable JAR with the Java 17 JDK and runs it
 as a non-root user in a Java 17 JRE image. The [Compose configuration](docker-compose.yml)
 waits for Mountebank to register the bank on port 8080 before starting the gateway.
@@ -448,18 +452,62 @@ New authorizations and retries after a pool timeout increment neither category. 
 
 ### Optional local monitoring
 
-The [monitoring stack](observability/docker-compose.yml) enables anonymous Grafana administrator
-access. Run it only in an isolated development environment. The existing Prometheus
-configuration targets `host.docker.internal:8090` for Option B. With Option A, the
-loopback-only port may be unreachable from Prometheus. To monitor the containerized
-gateway, connect Prometheus to the gateway's Compose network and use
-`payment-gateway:8090` as the scrape target.
+The root Compose file defines Prometheus and Grafana under the `monitoring` profile.
+Run these commands from the repository root. For a fresh start with all four services,
+or to add monitoring to the running Compose gateway, use
 
 ```sh
-docker compose -f observability/docker-compose.yml up -d
+docker compose --profile monitoring up --build -d --wait
+docker compose --profile monitoring ps
 ```
 
-Open [Prometheus](http://localhost:9090/targets) to check the gateway scrape target.
-In [Grafana](http://localhost:3000), add a Prometheus data source using
-`http://prometheus:9090`. Stop the stack with
-`docker compose -f observability/docker-compose.yml down`.
+[Prometheus](http://localhost:9090/targets) scrapes
+`http://payment-gateway:8090/actuator/prometheus` every 15 seconds on the Compose
+network. Wait for the first scrape and check that the `payment-gateway` target is UP.
+[Grafana](http://localhost:3000) automatically loads the
+[Prometheus data source](observability/datasources.yml) at `http://prometheus:9090`.
+Open the preconfigured [Payment Gateway dashboard](http://localhost:3000/d/payment-gateway/payment-gateway)
+or select **Dashboards → Payment Gateway** in Grafana. Anonymous access is read-only.
+To change the panels, edit the [dashboard JSON](observability/dashboards/payment-gateway.json).
+Grafana checks for changes every 30 seconds.
+
+The dashboard refreshes every 15 seconds. Payment totals count events since gateway
+startup. The approval rate divides authorized payments by authorized plus declined
+payments. Run the payment examples after the first scrape and wait for the next
+scrape to see traffic and latency. Rate and latency panels use a five-minute window.
+
+Both monitoring ports bind to host loopback. Set `PROMETHEUS_PORT` and `GRAFANA_PORT`
+to override the defaults of 9090 and 3000. If the previous standalone monitoring
+project is running, stop its services first or use alternate ports. For example,
+
+```sh
+PROMETHEUS_PORT=19090 GRAFANA_PORT=13000 docker compose --profile monitoring up -d --wait
+```
+
+Starting the default stack again does not stop existing monitoring containers.
+To stop only monitoring while keeping payments available, run
+
+```sh
+docker compose --profile monitoring stop grafana prometheus
+```
+
+To remove the entire stack, including monitoring, run
+
+```sh
+docker compose --profile monitoring down
+```
+
+#### Monitoring a gateway running with Gradle
+
+For Option B, start the local gateway first. The former standalone monitoring file
+is now an override. Merge it with the root file and target only the monitoring services
+so that a second gateway does not start. The override selects
+[the host scrape target](observability/prometheus.yml) at `host.docker.internal:8090`.
+
+```sh
+docker compose -f docker-compose.yml -f observability/docker-compose.yml \
+  --profile monitoring up -d --wait prometheus grafana
+```
+
+Use the same file options when stopping these services. The host gateway must be
+reachable from Docker on port 8090. Use the root file alone for the containerized gateway.
