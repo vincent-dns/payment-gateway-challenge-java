@@ -1,5 +1,6 @@
 package com.checkout.payment.gateway.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,6 +40,9 @@ class PaymentLocationTest {
         ? BankAuthorizationResult.approved("abc") : BankAuthorizationResult.declined());
 
     var created = mvc.perform(post("/api/v1/payments").contentType(MediaType.APPLICATION_JSON)
+        .header(HttpHeaders.HOST, "gateway.example")
+        .header("Forwarded", "host=proxy.example;proto=https")
+        .queryParam("source", "demo")
         .content("""
             {"card_number":"2222405343248877","expiry_month":12,"expiry_year":2099,
              "currency":"GBP","cvv":"123","amount":1050}
@@ -48,6 +52,7 @@ class PaymentLocationTest {
         .andReturn().getResponse();
 
     URI location = URI.create(created.getHeader(HttpHeaders.LOCATION));
+    assertThat(location.toString()).startsWith("/api/v1/payments/").doesNotContain("?");
     mvc.perform(get(location))
         .andExpect(status().isOk())
         .andExpect(content().json(created.getContentAsString(), true));

@@ -64,7 +64,7 @@ class PaymentIdempotencyTest {
     var first = mvc.perform(payment(key, 1050)).andExpect(status().isCreated());
     String body = first.andReturn().getResponse().getContentAsString();
     UUID paymentId = UUID.fromString(mapper.readTree(body).required("id").asText());
-    String expectedLocation = "http://localhost/api/v1/payments/" + paymentId;
+    String expectedLocation = "/api/v1/payments/" + paymentId;
     first.andExpect(header().string(HttpHeaders.LOCATION, expectedLocation));
     mvc.perform(payment(UUID.randomUUID().toString(), 1050))
         .andExpect(status().isServiceUnavailable())

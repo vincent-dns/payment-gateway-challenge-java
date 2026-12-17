@@ -108,7 +108,11 @@ curl -i -sS http://localhost:8090/api/v1/payments \
 ```
 
 Both approvals and declines create a payment. The gateway returns **201 Created** and a
-`Location` header containing its lookup URL. An example response body follows.
+root-relative `Location` header. The header and response body share the same payment ID.
+
+```http
+Location: /api/v1/payments/550e8400-e29b-41d4-a716-446655440000
+```
 
 ```json
 {
@@ -124,15 +128,19 @@ Both approvals and declines create a payment. The gateway returns **201 Created*
 
 ### GET /api/v1/payments/{id}
 
-Copy the URL from the **Location** header into the command below. The example UUID is illustrative.
+Resolve **Location** against the original POST URL. For curl, copy the returned path
+into the variable below and use the same scheme, host and port as the POST.
+The example UUID is illustrative. The gateway assumes the API is exposed at
+`/api/v1/payments` without an additional proxy or application path prefix.
 A successful lookup returns **200 OK** with the same payment details and makes no bank call.
 
 ```sh
-curl -i -sS -H 'Accept: application/json' \
-  http://localhost:8090/api/v1/payments/550e8400-e29b-41d4-a716-446655440000
+location='/api/v1/payments/550e8400-e29b-41d4-a716-446655440000'
+curl -i -sS -H 'Accept: application/json' "http://localhost:8090${location}"
 ```
 
-Use the UUID exactly as returned. An unknown UUID returns 404. Spring also accepts
+Use the UUID exactly as returned. Missing payments and payments owned by another
+merchant return the same 404 response. Spring also accepts
 some abbreviated UUIDs, so `1-2-3-4-5` can resolve to a lookup and return 404 instead of 400.
 
 ### Try each outcome
@@ -160,6 +168,14 @@ For example, a zero amount produces this response.
 ## Request contract
 
 Send one JSON object with unique field names. All fields below are required except `reference`.
+The gateway rejects unknown fields before contacting the bank. It reports the first
+unknown name if it contains only ASCII letters and underscores (1–64 characters).
+Otherwise the error is `Unknown field in payment request`. Field values are never echoed
+in this error.
+
+```json
+{"status":"Rejected","errors":["Unknown field: expiry_mnth"]}
+```
 
 | Field | JSON type | Rule |
 | --- | --- | --- |
@@ -185,7 +201,7 @@ replays. GET returns 200 for a stored payment. A POST validation failure uses
 | HTTP status | Meaning |
 | --- | --- |
 | 400 | Invalid payment data returns `Rejected` with an `errors` array. Malformed or repeated idempotency keys also return `Rejected`. An unparseable lookup ID returns `invalid_payment_id`. |
-| 404 | No payment exists for the ID (`payment_not_found`). |
+| 404 | No payment with this ID belongs to the current merchant (`payment_not_found`). |
 | 405 | Unsupported method. See the `Allow` response header. |
 | 406 | The client does not accept JSON. The response body is empty. |
 | 409 | The key is already processing a payment or the payment details differ (`idempotency_key_conflict`). |
@@ -225,26 +241,45 @@ curl -i -sS http://localhost:8090/api/v1/payments \
 
 Every retry must pass validation. The gateway compares an HMAC-SHA256 fingerprint of
 the card number, expiry month and year, currency, amount and optional reference.
-Changing only the CVV still replays a completed decision, including a decline.
+Within the retention window, changing only the CVV still replays a completed decision,
+including a decline. Keys are scoped to the current merchant.
 
 | Key and request state | Gateway action | New bank call |
 | --- | --- | --- |
-| First use of a valid key with available capacity | Reserve the key and process the payment | Yes |
+| New or expired key with available capacity | Reserve the key and process the payment | Yes |
 | Different fingerprint for a known key | Return 409 | No |
 | Matching payment in progress | Return 409 immediately | No |
 | Matching completed payment | Return 201 with the original decision and ID | No |
 | Previous connection pool timeout | Allow one matching request to try again | Yes |
 | Previous outcome uncertain | Return the corresponding error | No |
-| New key at capacity | Return 503 and keep existing records | No |
+| New key at capacity after expired records are removed | Return 503 and keep protected records | No |
 
 **Do not switch keys to retry an uncertain payment.** The bank may already have
 authorized it. A connection pool timeout occurs before the request is sent. Other
 bank errors, including the simulator's 503 for cards ending in zero, block another
 authorization with that key. A 503 alone does not tell the merchant which case occurred.
 
-Keys have no expiry and belong to one running instance. Restarting the service or
-routing a retry to another instance loses this protection. The gateway does not
-reconcile uncertain outcomes with the bank.
+### Idempotency retention
+
+**After expiry, reusing a key can authorize a second payment**, even with identical
+details. Expiry removes only the idempotency record. The original payment remains
+available through its payment ID while the instance is running.
+
+| State | Retention |
+| --- | --- |
+| Completed (authorized or declined) | 24 hours by default from completion. Replays do not extend the window. |
+| Retryable (connection pool timeout) | The fingerprint is retained for the same period from the timeout. A new attempt starts its own window when it finishes. |
+| In progress | Protected until the attempt finishes, even if it runs longer than the TTL. |
+| Unknown (including a failed save after authorization) | Never expires automatically. The demo has no reconciliation process. |
+
+The store checks the requested key before comparing fingerprints. At the exact expiry
+time the key becomes available for a new payment. When a new key needs space, the
+store removes all expired records before checking capacity again. No background task
+runs. Idle expired entries can remain in memory until one of these checks.
+
+All merchants share the instance limit. If no space can be reclaimed, new keys receive
+503 (`idempotency_capacity_exceeded`). Unresolved attempts can keep the store full.
+Restarting the process or routing a retry to another instance loses idempotency protection.
 
 ## Architecture
 
@@ -300,12 +335,12 @@ sequenceDiagram
     else Valid payment data
         A->>S: Process payment
         S->>S: Compute fingerprint
-        S->>I: Reserve key or check previous attempt
+        S->>I: Check expiry and reserve key or inspect previous attempt
         alt Mismatch or payment in progress
             I-->>S: Conflict
             S-->>A: Key conflict
             A-->>M: 409 Conflict
-        else New key at capacity
+        else New key at capacity after expired entries are removed
             I-->>S: Capacity exceeded
             S-->>A: Cannot reserve key
             A-->>M: 503 Service Unavailable
@@ -334,7 +369,7 @@ sequenceDiagram
         end
     end
     opt Merchant has a payment ID
-        M->>A: GET the Location URL
+        M->>A: GET the Location path on the same gateway
         A->>S: Look up payment by UUID
         S->>R: Find payment
         R-->>S: Stored payment or no match
@@ -356,8 +391,9 @@ sequenceDiagram
 - **Storage.** After a bank decision, the service assigns a UUID and saves the payment in a
   process-local `ConcurrentHashMap`. The card number field contributes only its last four digits
   to the record. The CVV is used for authorization and omitted from the payment record.
-- **Scope.** There is no merchant authentication or ownership check. The service has no durable
-  record of in-flight attempts. A production design would need merchant-scoped access, durable
+- **Scope.** The demo resolves one merchant from `gateway.merchant-id` (default `demo-merchant`).
+  Payment lookups and idempotency keys are scoped to that merchant. The demo does not
+  authenticate callers. A production design would need authenticated merchant identities, durable
   idempotency and reconciliation of uncertain bank outcomes before retrying.
 
 ## Tests and coverage
@@ -422,14 +458,14 @@ code quality and security issues. Compilation errors and failing tests still fai
 
 ## Configuration and diagnostics
 
-Bank defaults are in [application.properties](src/main/resources/application.properties).
-The [idempotency store](src/main/java/com/checkout/payment/gateway/idempotency/IdempotencyStore.java)
-defines the default key limit.
+Bank and idempotency defaults are in [application.properties](src/main/resources/application.properties).
+To override the retention window locally, run `IDEMPOTENCY_TTL=12h ./gradlew bootRun`.
 To use another simulator, run `BANK_URL=http://localhost:8081 ./gradlew bootRun`.
 
 | Property | Default | Purpose |
 | --- | --- | --- |
 | `idempotency.max-entries` | `10000` | Maximum number of distinct keys per instance. Must be positive. |
+| `idempotency.ttl` | `24h` | Positive retention duration for completed and retryable attempts, for example `30m` or `12h`. |
 | `bank.url` | `http://localhost:8080` | Simulator base URL |
 | `bank.http.connection-request-timeout` | `2s` | Wait for a pooled connection |
 | `bank.http.connect-timeout` | `3s` | Establish a connection |

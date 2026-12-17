@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Queue;
@@ -119,7 +120,7 @@ class PaymentGatewayIntegrationTest {
     assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     var location = Objects.requireNonNull(created.getHeaders().getLocation());
     var id = UUID.fromString(Objects.requireNonNull(created.getBody()).required("id").asText());
-    assertThat(location.getPath()).isEqualTo(PAYMENTS + "/" + id);
+    assertThat(location.toString()).isEqualTo(PAYMENTS + "/" + id);
     var expected = mapper.createObjectNode()
         .put("id", id.toString()).put("status", decision).put("card_number_last_four", suffix)
         .put("expiry_month", 4).put("expiry_year", 2099).put("currency", "GBP").put("amount", 1050);
@@ -130,7 +131,8 @@ class PaymentGatewayIntegrationTest {
     assertThat(replay.getHeaders().getLocation()).isEqualTo(location);
     assertThat(replay.getBody()).isEqualTo(expected);
 
-    var lookup = gateway.getForEntity(location, JsonNode.class);
+    URI creationUri = URI.create(gateway.getRootUri() + PAYMENTS);
+    var lookup = gateway.getForEntity(creationUri.resolve(location), JsonNode.class);
     assertThat(lookup.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(lookup.getBody()).isEqualTo(expected);
     assertThat(requests).containsExactly(mapper.createObjectNode()

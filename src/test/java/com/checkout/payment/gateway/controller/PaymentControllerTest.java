@@ -32,7 +32,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest
+@SpringBootTest(properties = "gateway.merchant-id=controller-merchant")
 @AutoConfigureMockMvc
 class PaymentControllerTest {
 
@@ -50,13 +50,10 @@ class PaymentControllerTest {
   @MockBean
   private AcquiringBankClient bank;
 
-  @ParameterizedTest
-  @CsvSource({"AUTHORIZED, Authorized", "DECLINED, Declined"})
-  void returnsStoredPaymentWithoutCallingBank(PaymentStatus decision, String expectedStatus)
-      throws Exception {
-    UUID id = UUID.randomUUID();
+  private void storePayment(UUID id, String merchantId, PaymentStatus decision) {
     repository.add(Payment.builder()
         .id(id)
+        .merchantId(merchantId)
         .status(decision)
         .cardNumberLastFour("0042")
         .expiryMonth(7)
@@ -66,6 +63,14 @@ class PaymentControllerTest {
         .merchantReference("order-42")
         .createdAt(Instant.parse("2023-01-01T00:00:00Z"))
         .build());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"AUTHORIZED, Authorized", "DECLINED, Declined"})
+  void returnsStoredPaymentWithoutCallingBank(PaymentStatus decision, String expectedStatus)
+      throws Exception {
+    UUID id = UUID.randomUUID();
+    storePayment(id, "controller-merchant", decision);
 
     mvc.perform(get(PAYMENTS + "/{id}", id))
         .andExpect(status().isOk())
@@ -79,12 +84,19 @@ class PaymentControllerTest {
   }
 
   @Test
-  void returnsNotFoundForUnknownPayment() throws Exception {
+  void otherMerchantsPaymentIsIndistinguishableFromAnUnknownPayment() throws Exception {
     UUID id = UUID.randomUUID();
-    mvc.perform(get(PAYMENTS + "/{id}", id))
+    var missing = mvc.perform(get(PAYMENTS + "/{id}", id))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("payment_not_found"))
-        .andExpect(jsonPath("$.message").value("Payment with id " + id + " was not found"));
+        .andExpect(jsonPath("$.message").value("Payment with id " + id + " was not found"))
+        .andReturn().getResponse().getContentAsString();
+
+    storePayment(id, "other-merchant", PaymentStatus.AUTHORIZED);
+    mvc.perform(get(PAYMENTS + "/{id}", id).header("X-Merchant-Id", "other-merchant"))
+        .andExpect(status().isNotFound())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+        .andExpect(content().string(missing));
     verifyNoInteractions(bank);
   }
 
@@ -117,12 +129,13 @@ class PaymentControllerTest {
     UUID id = UUID.fromString(mapper.readTree(result.getResponse().getContentAsString())
         .required("id").asText());
     assertThat(result.getResponse().getHeader(HttpHeaders.LOCATION))
-        .isEqualTo("http://localhost" + PAYMENTS + "/" + id);
+        .isEqualTo(PAYMENTS + "/" + id);
     content().json("""
         {"id":"%s","status":"%s","card_number_last_four":"%s",\
          "expiry_month":12,"expiry_year":2099,"currency":"GBP","amount":1050}\
         """.formatted(id, decision, suffix), true).match(result);
-    assertThat(repository.get(id)).isPresent();
+    assertThat(repository.get(id)).hasValueSatisfying(payment ->
+        assertThat(payment.getMerchantId()).isEqualTo("controller-merchant"));
     verify(bank).authorize(any());
   }
 

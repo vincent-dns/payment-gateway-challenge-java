@@ -1,20 +1,27 @@
 package com.checkout.payment.gateway.exception;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.checkout.payment.gateway.client.BankErrorType;
 import com.checkout.payment.gateway.enums.PaymentStatus;
 import com.checkout.payment.gateway.model.ErrorCode;
 import com.checkout.payment.gateway.model.ErrorResponse;
+import com.checkout.payment.gateway.model.PaymentRequest;
 import com.checkout.payment.gateway.model.RejectedResponse;
 import com.checkout.payment.gateway.observability.PaymentMetrics;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpMethod;
@@ -91,6 +98,23 @@ public class CommonExceptionHandlerTest {
     assertThat(response.getBody().getStatus()).isEqualTo(PaymentStatus.REJECTED);
     assertThat(response.getBody().getErrors()).containsExactly("Malformed request body");
     assertThat(rejectedCount()).isEqualTo(1.0);
+  }
+
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void countsUnknownFieldOnceWithoutLoggingRequestData(CapturedOutput output) {
+    var mapper = new ObjectMapper();
+    var cause = assertThrows(UnrecognizedPropertyException.class,
+        () -> mapper.readValue("{\"expiry_mnth\":\"private-value\"}", PaymentRequest.class));
+    var exception = new HttpMessageNotReadableException("private-value", cause,
+        new MockHttpInputMessage(new byte[0]));
+
+    var response = handler.handleUnreadable(exception);
+
+    assertThat(response.getBody().getErrors()).containsExactly("Unknown field: expiry_mnth");
+    assertThat(rejectedCount()).isEqualTo(1.0);
+    assertThat(output.getAll()).contains("UnrecognizedPropertyException")
+        .doesNotContain("expiry_mnth", "private-value");
   }
 
   @Test

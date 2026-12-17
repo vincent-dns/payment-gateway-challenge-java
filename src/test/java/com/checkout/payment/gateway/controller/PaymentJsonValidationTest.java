@@ -40,6 +40,45 @@ class PaymentJsonValidationTest {
   private AcquiringBankClient bank;
 
   @ParameterizedTest
+  @ValueSource(strings = {"expiry_mnth", "discount", "Amount", "merchant_id"})
+  void reportsOnlyTheFirstUnknownField(String field) throws Exception {
+    var json = mapper.readValue(validBody(), ObjectNode.class);
+    json.put(field, "private-value").putNull("another_field");
+    assertUnknownField(json, "Unknown field: " + field);
+  }
+
+  @Test
+  void reportsUnknownFieldsWithNullOrObjectValues() throws Exception {
+    var json = mapper.readValue(validBody(), ObjectNode.class);
+    String field = "a".repeat(64);
+    json.putNull(field);
+    assertUnknownField(json, "Unknown field: " + field);
+    json.putObject(field).put("nested", "private-value");
+    assertUnknownField(json, "Unknown field: " + field);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "2222405343240001", "123", "card_123", "a\nb", "a\rb", "a.b",
+      "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklm"})
+  void hidesUnsafeUnknownFieldNames(String field) throws Exception {
+    var json = mapper.readValue(validBody(), ObjectNode.class);
+    json.put(field, "private-value");
+    assertUnknownField(json, "Unknown field in payment request");
+  }
+
+  private void assertUnknownField(ObjectNode json, String message) throws Exception {
+    var response = mvc.perform(post("/api/v1/payments").contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsBytes(json)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value("Rejected"))
+        .andExpect(jsonPath("$.errors[0]").value(message))
+        .andExpect(jsonPath("$.errors.length()").value(1))
+        .andReturn().getResponse();
+    assertThat(response.getContentAsString()).doesNotContain("private-value");
+    verifyNoInteractions(bank);
+  }
+
+  @ParameterizedTest
   @CsvSource({"12.9,2099", "12.0,2099", "1e1,2099", "12,2099.7", "12,2099.0", "12,2.099e3"})
   void rejectsFloatingPointExpiryFields(String month, String year) throws Exception {
     assertRejected(month, year, "");

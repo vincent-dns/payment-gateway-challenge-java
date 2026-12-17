@@ -49,7 +49,7 @@ class PaymentTest {
   void omittingRequiredCreationTimeFailsAtBuild() {
     var builder = Payment.builder()
         .id(UUID.randomUUID()).status(PaymentStatus.DECLINED)
-        .currency("GBP").cardNumberLastFour("0001");
+        .merchantId("merchant-123").currency("GBP").cardNumberLastFour("0001");
     assertThatThrownBy(builder::build).isInstanceOf(NullPointerException.class)
         .hasMessageContaining("createdAt");
   }

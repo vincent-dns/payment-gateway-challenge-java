@@ -3,7 +3,7 @@ package com.checkout.payment.gateway.exception;
 import java.util.UUID;
 
 /**
- * Thrown when no stored payment matches the requested ID.
+ * Thrown when the current merchant has no payment with the requested ID.
  * {@link CommonExceptionHandler} maps this exception to HTTP 404 (Not Found).
  */
 public final class PaymentNotFoundException extends RuntimeException {

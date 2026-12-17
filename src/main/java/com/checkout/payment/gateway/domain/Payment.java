@@ -30,7 +30,8 @@ public class Payment {
   @ToString.Include
   PaymentStatus status;
 
-  /** Merchant identifier, currently unset by the payment service. */
+  /** Merchant identifier resolved by the gateway at payment creation. */
+  @NonNull
   String merchantId;
 
   /** ISO 4217 currency code for the requested amount. */

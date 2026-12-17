@@ -6,7 +6,9 @@ import com.checkout.payment.gateway.model.ErrorResponse;
 import com.checkout.payment.gateway.model.RejectedResponse;
 import com.checkout.payment.gateway.observability.PaymentMetrics;
 import com.checkout.payment.gateway.observability.PaymentOutcome;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import java.util.List;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
@@ -27,6 +29,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice
 @RequiredArgsConstructor
 public class CommonExceptionHandler {
+
+  private static final Pattern SAFE_FIELD_NAME = Pattern.compile("[A-Za-z_]{1,64}");
 
   private final PaymentMetrics paymentMetrics;
 
@@ -53,8 +57,19 @@ public class CommonExceptionHandler {
   @ExceptionHandler(HttpMessageNotReadableException.class)
   public ResponseEntity<RejectedResponse> handleUnreadable(HttpMessageNotReadableException e) {
     paymentMetrics.record(PaymentOutcome.REJECTED);
-    log.warn("Rejected payment request: malformed request body ({})", e.getClass().getSimpleName());
-    return ResponseEntity.badRequest().body(RejectedResponse.of(List.of("Malformed request body")));
+    Throwable cause = e.getMostSpecificCause();
+    log.warn("Rejected payment request: unreadable body ({})", cause.getClass().getSimpleName());
+    return ResponseEntity.badRequest().body(RejectedResponse.of(List.of(requestError(cause))));
+  }
+
+  /** Only echo short field names without digits, punctuation or control characters. */
+  private static String requestError(Throwable cause) {
+    if (cause instanceof UnrecognizedPropertyException unknown) {
+      String field = unknown.getPropertyName();
+      return field != null && SAFE_FIELD_NAME.matcher(field).matches()
+          ? "Unknown field: " + field : "Unknown field in payment request";
+    }
+    return "Malformed request body";
   }
 
   @ExceptionHandler(InvalidIdempotencyKeyException.class)

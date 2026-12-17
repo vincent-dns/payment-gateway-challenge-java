@@ -45,7 +45,7 @@ class PaymentOpenApiTest {
     assertThat(responses.has("200")).isFalse();
     var location = responses.at("/201/headers/Location");
     assertThat(location.path("required").asBoolean()).isTrue();
-    assertThat(location.at("/schema/format").asText()).isEqualTo("uri");
+    assertThat(location.at("/schema/format").asText()).isEqualTo("uri-reference");
   }
 
   @Test

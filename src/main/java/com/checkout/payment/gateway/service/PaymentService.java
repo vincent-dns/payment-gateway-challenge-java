@@ -51,9 +51,14 @@ public class PaymentService {
 
   private final PaymentFingerprint paymentFingerprint;
 
-  public PaymentResponse getPayment(UUID id) {
-    log.debug("Requesting access to to payment with ID {}", id);
-    Optional<Payment> payment = paymentRepository.get(id);
+  /**
+   * Retrieves a payment for the merchant resolved by the gateway.
+   *
+   * @throws PaymentNotFoundException if the payment is absent or belongs to another merchant
+   */
+  public PaymentResponse getPayment(String merchantId, UUID id) {
+    Optional<Payment> payment = paymentRepository.get(id)
+        .filter(stored -> stored.getMerchantId().equals(merchantId));
     if (payment.isEmpty()) {
       paymentMetrics.record(RetrievalResult.NOT_FOUND);
       log.info("Payment not found id={}", id);
@@ -67,22 +72,28 @@ public class PaymentService {
    * Replays a completed decision for matching retries. Without a key, every
    * submission starts an independent authorization.
    *
+   * @param merchantId non-blank merchant identifier resolved by the gateway
    * @param request validated payment details
    * @param idempotencyKey optional UUID identifying one payment intent
    * @return the stored payment mapped to the API response
    */
-  public PaymentResponse processPayment(PaymentRequest request, String idempotencyKey) {
+  public PaymentResponse processPayment(String merchantId, PaymentRequest request,
+      String idempotencyKey) {
+    if (merchantId == null || merchantId.isBlank()) {
+      throw new IllegalArgumentException("Merchant ID must not be blank");
+    }
     if (idempotencyKey == null) {
-      return executePayment(request);
+      return executePayment(merchantId, request);
     }
     if (!UUID_FORMAT.matcher(idempotencyKey).matches()) {
       throw new InvalidIdempotencyKeyException();
     }
-    return idempotencyStore.execute(UUID.fromString(idempotencyKey),
-        paymentFingerprint.compute(request), () -> executePayment(request));
+    var key = new IdempotencyStore.Key(merchantId, UUID.fromString(idempotencyKey));
+    return idempotencyStore.execute(key,
+        paymentFingerprint.compute(request), () -> executePayment(merchantId, request));
   }
 
-  private PaymentResponse executePayment(PaymentRequest request) {
+  private PaymentResponse executePayment(String merchantId, PaymentRequest request) {
     BankAuthorizationRequest authorizationRequest = BankAuthorizationRequest.builder()
         .cardNumber(request.getCardNumber())
         .expiryDate(YearMonth.of(request.getExpiryYear(), request.getExpiryMonth()))
@@ -102,6 +113,7 @@ public class PaymentService {
 
     Payment payment = Payment.builder()
         .id(UUID.randomUUID())
+        .merchantId(merchantId)
         .status(authorizationResult.isAuthorized()
             ? PaymentStatus.AUTHORIZED : PaymentStatus.DECLINED)
         .cardNumberLastFour(CardNumbers.lastFour(request.getCardNumber()))
