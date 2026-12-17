@@ -1,5 +1,6 @@
 package com.checkout.payment.gateway.config;
 
+import com.checkout.payment.gateway.controller.PaymentAcceptInterceptor;
 import java.time.Clock;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
@@ -13,6 +14,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Configures bank connection and read timeouts and a shared UTC clock
@@ -20,7 +23,12 @@ import org.springframework.web.client.RestTemplate;
  */
 @Configuration
 @EnableConfigurationProperties(BankHttpProperties.class)
-public class ApplicationConfiguration {
+public class ApplicationConfiguration implements WebMvcConfigurer {
+
+  @Override
+  public void addInterceptors(InterceptorRegistry registry) {
+    registry.addInterceptor(new PaymentAcceptInterceptor());
+  }
 
   /** Limits connection waits and prevents automatic replay of authorization requests. */
   @Bean(destroyMethod = "close")

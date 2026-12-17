@@ -55,7 +55,9 @@ class PaymentMediaTypeTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"application/xml", "text/plain", "application/vnd.example+json"})
+  @ValueSource(strings = {"application/xml", "text/plain", "application/vnd.example+json",
+      "application/json;q=0", "application/json;q=0, */*;q=1",
+      "*/*, application/json;q=0", "application/*;q=0, */*", "*/*;q=0"})
   void rejectsUnsupportedResponseBeforeAuthorization(String accept) throws Exception {
     mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).accept(accept).content(PAYMENT))
         .andExpect(status().isNotAcceptable())
@@ -79,14 +81,26 @@ class PaymentMediaTypeTest {
   }
 
   @Test
-  void lookupOnlyProducesJson() throws Exception {
-    mvc.perform(get(PATH + "/{id}", UUID.randomUUID()).accept(MediaType.APPLICATION_XML))
+  void checksAllAcceptHeaderLinesBeforeParsingPayment() throws Exception {
+    mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.ACCEPT, "*/*", "application/json;q=0").content("{"))
+        .andExpect(status().isNotAcceptable())
+        .andExpect(content().string(""));
+    verifyNoInteractions(bank);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"application/xml", "application/json;q=0, application/*"})
+  void lookupOnlyProducesJson(String accept) throws Exception {
+    mvc.perform(get(PATH + "/{id}", UUID.randomUUID()).accept(accept))
         .andExpect(status().isNotAcceptable())
         .andExpect(content().string(""));
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"application/json", "*/*", "application/xml, application/json"})
+  @ValueSource(strings = {"application/json", "*/*", "application/xml, application/json",
+      "application/*;q=0, application/json;q=0.2", "*/*;q=0, application/*;q=0.5",
+      "application/xml;q=0, */*"})
   void returnsJsonWhenAccepted(String accept) throws Exception {
     when(bank.authorize(any())).thenReturn(BankAuthorizationResult.approved("abc"));
     mvc.perform(post(PATH).contentType("application/json;charset=UTF-8")

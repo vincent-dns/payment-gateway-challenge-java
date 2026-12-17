@@ -1,8 +1,16 @@
 package com.checkout.payment.gateway.controller;
 
+import com.checkout.payment.gateway.model.ErrorResponse;
 import com.checkout.payment.gateway.model.PaymentRequest;
 import com.checkout.payment.gateway.model.PaymentResponse;
+import com.checkout.payment.gateway.model.RejectedResponse;
 import com.checkout.payment.gateway.service.PaymentService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.net.URI;
 import java.util.UUID;
 import jakarta.validation.Valid;
@@ -26,6 +34,9 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
  * Spring MVC checks the requested response format before invoking either endpoint.
  */
 @RestController
+@ApiResponse(responseCode = "406", description = "JSON is not acceptable", content = @Content)
+@ApiResponse(responseCode = "500", description = "Unexpected gateway failure",
+    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 @RequestMapping(value = "/api/v1/payments", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 public class PaymentController {
@@ -43,6 +54,13 @@ public class PaymentController {
    * @throws com.checkout.payment.gateway.exception.PaymentNotFoundException
    *     if no payment matches the identifier
    */
+  @Operation(summary = "Retrieve a payment by its gateway ID")
+  @ApiResponse(responseCode = "200", description = "Stored approval or decline",
+      content = @Content(schema = @Schema(implementation = PaymentResponse.class)))
+  @ApiResponse(responseCode = "400", description = "Invalid payment ID",
+      content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+  @ApiResponse(responseCode = "404", description = "Payment not found",
+      content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
   @GetMapping("/{id}")
   public ResponseEntity<PaymentResponse> getPayment(@PathVariable UUID id) {
     return ResponseEntity.ok(paymentService.getPayment(id));
@@ -80,8 +98,27 @@ public class PaymentController {
    * @throws com.checkout.payment.gateway.exception.AcquiringBankException
    *     if authorization fails or a previous bank error is replayed
    */
+  @Operation(summary = "Create a payment or replay a previous decision")
+  @ApiResponse(responseCode = "201", description = "Approved or declined payment",
+      headers = @Header(name = "Location", description = "URL for retrieving this payment",
+          required = true, schema = @Schema(type = "string", format = "uri")),
+      content = @Content(schema = @Schema(implementation = PaymentResponse.class)))
+  @ApiResponse(responseCode = "400", description = "Invalid payment or idempotency key",
+      content = @Content(schema = @Schema(implementation = RejectedResponse.class)))
+  @ApiResponse(responseCode = "409", description = "Key in progress or payment details differ",
+      content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+  @ApiResponse(responseCode = "415", description = "The request body must be application/json",
+      content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+  @ApiResponse(responseCode = "502", description = "Bank communication or protocol failure",
+      content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+  @ApiResponse(responseCode = "503", description = "Bank, connection pool or key store unavailable",
+      content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+  @ApiResponse(responseCode = "504", description = "Bank connection or response timed out",
+      content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
   @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<PaymentResponse> processPayment(
+      @Parameter(description = "One UUID per payment intent. Reuse it for matching retries.",
+          schema = @Schema(type = "string", format = "uuid"))
       @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
       @Valid @RequestBody PaymentRequest request) {
     PaymentResponse response = paymentService.processPayment(request, idempotencyKey);

@@ -1,58 +1,67 @@
 package com.checkout.payment.gateway.domain;
 
 import com.checkout.payment.gateway.enums.PaymentStatus;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NonNull;
-import lombok.Setter;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.Builder;
+import lombok.NonNull;
+import lombok.ToString;
+import lombok.Value;
 
 /**
- * Represents a payment after the acquiring bank has approved or declined it.
+ * Immutable snapshot of a payment after the acquiring bank has approved or declined it.
  * Requests rejected during gateway validation do not create a payment record.
  *
  * <p>Only the last four digits of the card number may be retained. Never store
  * the full card number or CVV in this record, including in merchant references.
  */
-@Getter
-@Setter
+@Value
 @Builder
-public final class Payment {
+@ToString(onlyExplicitlyIncluded = true)
+public class Payment {
 
   /** Gateway-generated identifier used to retrieve this payment. */
   @NonNull
-  private UUID id;
+  @ToString.Include
+  UUID id;
 
   /** Bank decision, either {@link PaymentStatus#AUTHORIZED} or {@link PaymentStatus#DECLINED}. */
   @NonNull
-  private PaymentStatus status;
+  @ToString.Include
+  PaymentStatus status;
 
   /** Merchant identifier, currently unset by the payment service. */
-  private String merchantId;
+  String merchantId;
 
   /** ISO 4217 currency code for the requested amount. */
   @NonNull
-  private String currency;
+  String currency;
 
   /** Amount requested in minor currency units, even if the bank declined the payment. */
-  private long amount;
+  long amount;
 
   /** Card expiry month at submission, from 1 (January) to 12 (December). */
-  private int expiryMonth;
+  int expiryMonth;
 
   /** Four-digit card expiry year at submission. */
-  private int expiryYear;
+  int expiryYear;
 
   /** Four-digit card suffix stored as text to preserve leading zeros. */
   @NonNull
-  private String cardNumberLastFour;
+  String cardNumberLastFour;
 
   /** Optional reference supplied by the merchant for reconciliation. */
-  private String merchantReference;
+  String merchantReference;
 
   /** Time the gateway created this record after receiving the bank decision. */
   @NonNull
-  private Instant createdAt;
+  Instant createdAt;
 
+  /** Keeps merchant data out of the builder's diagnostic output. */
+  public static class PaymentBuilder {
+    @Override
+    public String toString() {
+      return "PaymentBuilder[redacted]";
+    }
+  }
 }

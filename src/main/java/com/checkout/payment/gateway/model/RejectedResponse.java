@@ -1,6 +1,7 @@
 package com.checkout.payment.gateway.model;
 
 import com.checkout.payment.gateway.enums.PaymentStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Value;
@@ -14,9 +15,12 @@ import java.util.List;
 public class RejectedResponse {
 
   /** Always {@link PaymentStatus#REJECTED} because authorization was never attempted. */
+  @Schema(implementation = String.class, requiredMode = Schema.RequiredMode.REQUIRED,
+      allowableValues = {"Rejected"})
   PaymentStatus status;
 
   /** Immutable list of request parsing or validation errors. */
+  @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
   List<String> errors;
 
   /**

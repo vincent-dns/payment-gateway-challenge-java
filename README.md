@@ -11,30 +11,79 @@ return its value unchanged.
 
 ## Run locally
 
-Use JDK 17 and Docker with Compose. The repository includes the Gradle wrapper.
-Run these commands from the repository root. If your installation uses the standalone Compose
-command, replace `docker compose` with `docker-compose`.
+Run commands from the repository root. Use Docker with a recent Compose version
+that supports health-based dependencies. If your installation provides the standalone
+command, replace `docker compose` with `docker-compose`. Choose one of the two options
+below so that only one gateway binds port 8090.
+
+### Option A · Docker Compose
+
+No local JDK or Gradle installation is required. The first build downloads the Java
+images, Gradle distribution and dependencies. Start both services with
 
 ```sh
-docker compose up -d bank_simulator
+docker compose up --build
+```
+
+The [Dockerfile](Dockerfile) builds the executable JAR with the Java 17 JDK and runs it
+as a non-root user in a Java 17 JRE image. The [Compose configuration](docker-compose.yml)
+waits for Mountebank to register the bank on port 8080 before starting the gateway.
+Inside Compose, `BANK_URL=http://bank-simulator:8080` uses the bank's network alias.
+The hyphen keeps the hostname valid for Java URI parsing while the Compose service
+name remains `bank_simulator`.
+
+In a second terminal, wait for both services to show `healthy` and check readiness.
+For a detached start, use `docker compose up --build -d --wait` instead.
+
+```sh
+docker compose ps
+curl -fsS http://localhost:8090/actuator/health/readiness
+docker compose logs --tail=100 payment_gateway
+```
+
+The readiness endpoint reports gateway availability. It does not send a payment to the
+bank. Use the examples below to verify the complete authorization flow.
+
+### Option B · Local Java development
+
+Install JDK 17 and use the included Gradle wrapper. Start only the bank container,
+then run the gateway on the host with its default bank URL of `http://localhost:8080`.
+
+```sh
+docker compose up -d --wait bank_simulator
 ./gradlew bootRun
 ```
 
-The gateway listens on port **8090**. The simulator uses **8080** for payments and **2525** for
-Mountebank administration. Open [Swagger UI](http://localhost:8090/swagger-ui/index.html)
-or inspect the [OpenAPI document](http://localhost:8090/v3/api-docs).
+### Endpoints and shutdown
 
-In a second terminal, check that the gateway is running.
+Open [Swagger UI](http://localhost:8090/swagger-ui/index.html) or inspect the
+[OpenAPI document](http://localhost:8090/v3/api-docs). The gateway listens on **8090**.
+The simulator exposes **8080** for payments and **2525** for Mountebank administration.
+Compose publishes all three ports on the host loopback interface only. Use the simulator
+only in a trusted development environment because its configuration enables injection.
+
+If a port is occupied, set `GATEWAY_PORT`, `BANK_PORT` or `BANK_ADMIN_PORT` in your shell
+before starting Compose. These settings change only the published host ports. For example,
+`GATEWAY_PORT=18090 docker compose up --build` makes the containerized gateway available
+on port 18090. For Option B with a custom bank port, also set `BANK_URL` for Gradle.
+
+Stop the foreground process with Ctrl+C, then remove the Compose services and network.
 
 ```sh
-curl -sS http://localhost:8090/actuator/health
+docker compose down
 ```
 
-To stop the demo, press Ctrl+C in the gateway terminal and run `docker compose down`.
+Restarting or recreating the gateway clears its in-memory data. Container log files
+are also discarded when the container is removed.
 
 ## Create and retrieve a payment
 
 ### POST /api/v1/payments
+
+Both payment endpoints return JSON. Omit `Accept` or allow `application/json`.
+An explicit exclusion such as `Accept: application/json;q=0, */*;q=1` takes precedence
+over the wildcard. The gateway returns 406 with an empty body before authorization
+and leaves the idempotency key available for a corrected request.
 
 This example requests GBP 10.50. The leading zeros in the CVV and card suffix are significant.
 
@@ -122,6 +171,11 @@ For example, copying a full card number into this field exposes it in both the P
 and GET responses even though `card_number_last_four` itself contains only four digits.
 
 ### Errors
+
+The [OpenAPI document](http://localhost:8090/v3/api-docs) describes the response
+schemas. POST returns 201 with `Location` for both approvals and declines, including
+replays. GET returns 200 for a stored payment. A POST validation failure uses
+`RejectedResponse`, while an invalid GET identifier uses `ErrorResponse`.
 
 | HTTP status | Meaning |
 | --- | --- |
@@ -308,6 +362,8 @@ sequenceDiagram
 ./gradlew build
 ```
 
+The image build uses `bootJar` only. Run `./gradlew clean build` with JDK 17 for
+the full test suite, coverage and static analysis before submitting changes.
 The automated suite runs without Docker. The build also produces an executable Spring Boot
 JAR under `build/libs/`. To run just the HTTP integration tests, use
 
@@ -380,7 +436,8 @@ To use another simulator, run `BANK_URL=http://localhost:8081 ./gradlew bootRun`
 Timeouts must be at least 1 ms and pool limits must be positive. The three timeouts apply to
 individual stages of the call. They do not impose a single end-to-end deadline.
 
-Use the response's `X-Request-Id` to find related log entries in `logs/payment-gateway.log`.
+Use the response's `X-Request-Id` to find related log entries in `logs/payment-gateway.log`
+on the host or `/app/logs/payment-gateway.log` in the gateway container.
 The gateway reuses a valid incoming ID or generates one. Micrometer tracks `payments.processed`
 by outcome and `payments.retrieved` by lookup result. The `payments.idempotency` counter
 uses `result=Hit` for replayed decisions (`reason=Completed`) and replayed errors
@@ -392,7 +449,11 @@ New authorizations and retries after a pool timeout increment neither category. 
 ### Optional local monitoring
 
 The [monitoring stack](observability/docker-compose.yml) enables anonymous Grafana administrator
-access. Run it only in an isolated development environment.
+access. Run it only in an isolated development environment. The existing Prometheus
+configuration targets `host.docker.internal:8090` for Option B. With Option A, the
+loopback-only port may be unreachable from Prometheus. To monitor the containerized
+gateway, connect Prometheus to the gateway's Compose network and use
+`payment-gateway:8090` as the scrape target.
 
 ```sh
 docker compose -f observability/docker-compose.yml up -d

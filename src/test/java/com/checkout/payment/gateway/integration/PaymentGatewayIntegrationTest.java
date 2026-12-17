@@ -40,6 +40,7 @@ import org.springframework.test.context.DynamicPropertySource;
 class PaymentGatewayIntegrationTest {
 
   private static final String PAYMENTS = "/api/v1/payments";
+  private static final String APPROVED_SUFFIX = "0001";
   private static HttpServer bank;
 
   @Autowired
@@ -140,15 +141,15 @@ class PaymentGatewayIntegrationTest {
   @Test
   void rejectionLeavesKeyAvailableAndChangedAmountConflictsAfterApproval() {
     bankResponds(200, "{\"authorized\":true,\"authorization_code\":\"abc\"}");
-    var rejected = submit(payment("0001", 0));
+    var rejected = submit(payment(APPROVED_SUFFIX, 0));
     assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(Objects.requireNonNull(rejected.getBody()).required("status").asText())
         .isEqualTo("Rejected");
     assertThat(rejected.getHeaders().getLocation()).isNull();
     assertThat(requests).isEmpty();
 
-    assertThat(submit(payment("0001")).getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    var conflict = submit(payment("0001", 1051));
+    assertThat(submit(payment(APPROVED_SUFFIX)).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    var conflict = submit(payment(APPROVED_SUFFIX, 1051));
     assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(Objects.requireNonNull(conflict.getBody()).required("code").asText())
         .isEqualTo("idempotency_key_conflict");
@@ -166,6 +167,25 @@ class PaymentGatewayIntegrationTest {
       assertThat(Objects.requireNonNull(result.getBody()).path("code").asText())
           .isEqualTo("acquiring_bank_unavailable");
     }
+    assertThat(requests).hasSize(1);
+  }
+
+  @Test
+  void excludedJsonDoesNotAuthorizeOrReserveTheKey() {
+    bankResponds(200, "{\"authorized\":true,\"authorization_code\":\"abc\"}");
+    var headers = new HttpHeaders();
+    headers.setContentType(MediaType.APPLICATION_JSON);
+    headers.set(HttpHeaders.ACCEPT, "application/json;q=0, */*;q=1");
+    headers.set("Idempotency-Key", key);
+    var response = gateway.postForEntity(PAYMENTS,
+        new HttpEntity<>(payment(APPROVED_SUFFIX), headers), String.class);
+    assertThat(response).extracting(ResponseEntity::getStatusCode, ResponseEntity::getBody)
+        .containsExactly(HttpStatus.NOT_ACCEPTABLE, null);
+    assertThat(requests).isEmpty();
+
+    // A changed amount would conflict if the rejected request had reserved the key.
+    assertThat(submit(payment(APPROVED_SUFFIX, 1051)).getStatusCode())
+        .isEqualTo(HttpStatus.CREATED);
     assertThat(requests).hasSize(1);
   }
 
