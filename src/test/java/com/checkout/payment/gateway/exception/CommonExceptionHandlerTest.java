@@ -31,7 +31,8 @@ public class CommonExceptionHandlerTest {
 
   private final MeterRegistry registry = new SimpleMeterRegistry();
 
-  private final CommonExceptionHandler handler = new CommonExceptionHandler(new PaymentMetrics(registry));
+  private final CommonExceptionHandler handler =
+      new CommonExceptionHandler(new PaymentMetrics(registry));
 
   @Test
   void preservesAllSupportedMethodsInAllowHeader() {
@@ -40,7 +41,8 @@ public class CommonExceptionHandlerTest {
     var response = handler.handleUnexpected(exception);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
-    assertThat(response.getHeaders().getAllow()).containsExactlyInAnyOrder(HttpMethod.GET, HttpMethod.POST);
+    assertThat(response.getHeaders().getAllow())
+        .containsExactlyInAnyOrder(HttpMethod.GET, HttpMethod.POST);
     assertThat(response.getBody().getCode()).isEqualTo(ErrorCode.INVALID_REQUEST);
   }
 
@@ -48,7 +50,8 @@ public class CommonExceptionHandlerTest {
   void paymentNotFoundReturns404WithErrorCode() {
     UUID id = UUID.randomUUID();
 
-    ResponseEntity<ErrorResponse> response = handler.handleNotFound(new PaymentNotFoundException(id));
+    ResponseEntity<ErrorResponse> response =
+        handler.handleNotFound(new PaymentNotFoundException(id));
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(response.getBody().getCode()).isEqualTo(ErrorCode.PAYMENT_NOT_FOUND);
@@ -57,7 +60,8 @@ public class CommonExceptionHandlerTest {
 
   @Test
   void validationFailureReturns400RejectedWithAllErrorsAndRecordsMetric() throws Exception {
-    BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(new Object(), "paymentRequest");
+    BeanPropertyBindingResult bindingResult =
+        new BeanPropertyBindingResult(new Object(), "paymentRequest");
     bindingResult.addError(new FieldError("paymentRequest", "cardNumber",
         "card_number must be 14-19 numeric characters"));
     bindingResult.addError(new FieldError("paymentRequest", "currency",
@@ -78,7 +82,8 @@ public class CommonExceptionHandlerTest {
   @Test
   void malformedBodyReturns400RejectedAndRecordsMetric() {
     HttpMessageNotReadableException exception =
-        new HttpMessageNotReadableException("JSON parse error", new MockHttpInputMessage(new byte[0]));
+        new HttpMessageNotReadableException("JSON parse error",
+            new MockHttpInputMessage(new byte[0]));
 
     ResponseEntity<RejectedResponse> response = handler.handleUnreadable(exception);
 
@@ -119,20 +124,23 @@ public class CommonExceptionHandlerTest {
       "READ_TIMEOUT, GATEWAY_TIMEOUT"
   })
   void mapsBankFailuresWithoutLeakingInternalDetails(BankErrorType type, HttpStatus expected) {
-    var exception = new AcquiringBankException(type, "Connection refused to http://bank.internal:8080");
+    var exception = new AcquiringBankException(type,
+        "Connection refused to http://bank.internal:8080");
 
     ResponseEntity<ErrorResponse> response = handler.handleAcquiringBankError(exception);
 
     assertThat(response.getStatusCode()).isEqualTo(expected);
     assertThat(response.getBody().getCode()).isEqualTo(ErrorCode.ACQUIRING_BANK_UNAVAILABLE);
-    assertThat(response.getBody().getMessage()).isEqualTo("The payment outcome could not be confirmed.");
+    assertThat(response.getBody().getMessage())
+        .isEqualTo("The payment outcome could not be confirmed.");
     assertThat(rejectedCount()).isZero();
   }
 
   @Test
   void unexpectedErrorReturns500WithoutLeakingInternalDetails() {
     ResponseEntity<ErrorResponse> response =
-        handler.handleUnexpected(new IllegalStateException("NullPointer in PaymentService line 42"));
+        handler.handleUnexpected(
+            new IllegalStateException("NullPointer in PaymentService line 42"));
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     assertThat(response.getBody().getCode()).isEqualTo(ErrorCode.INTERNAL_ERROR);

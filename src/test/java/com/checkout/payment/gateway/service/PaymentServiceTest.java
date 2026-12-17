@@ -3,7 +3,15 @@ package com.checkout.payment.gateway.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 import com.checkout.payment.gateway.client.AcquiringBankClient;
 import com.checkout.payment.gateway.client.BankAuthorizationResult;
@@ -108,7 +116,8 @@ class PaymentServiceTest {
         .isInstanceOf(IdempotencyStore.CapacityExceededException.class);
     assertThat(service.processPayment(request(), otherKey)).isEqualTo(second);
     assertThat(service.processPayment(request(), key)).isEqualTo(first);
-    assertThat(service.processPayment(request(), null).getId()).isNotIn(first.getId(), second.getId());
+    assertThat(service.processPayment(request(), null).getId())
+        .isNotIn(first.getId(), second.getId());
 
     verify(bank, times(3)).authorize(any());
     verify(repository, times(3)).add(any());
@@ -121,7 +130,8 @@ class PaymentServiceTest {
   @Test
   void poolTimeoutKeepsOriginalFingerprintAndAllowsMatchingRetry() {
     var timeout = new AcquiringBankException(BankErrorType.CONNECTION_POOL_TIMEOUT, "pool");
-    when(bank.authorize(any())).thenThrow(timeout).thenReturn(BankAuthorizationResult.approved("abc"));
+    when(bank.authorize(any())).thenThrow(timeout)
+        .thenReturn(BankAuthorizationResult.approved("abc"));
     assertThatThrownBy(() -> service.processPayment(request(), key)).isSameAs(timeout);
     var changed = request();
     changed.setReference("another-order");
@@ -173,12 +183,14 @@ class PaymentServiceTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  void onlyOneCallerAuthorizesWhileAnotherKeyCanProgress(boolean afterPoolTimeout) throws Exception {
+  void onlyOneCallerAuthorizesWhileAnotherKeyCanProgress(boolean afterPoolTimeout)
+      throws Exception {
     var entered = new CountDownLatch(1);
     var release = new CountDownLatch(1);
     var stub = when(bank.authorize(any()));
     if (afterPoolTimeout) {
-      stub = stub.thenThrow(new AcquiringBankException(BankErrorType.CONNECTION_POOL_TIMEOUT, "pool"));
+      stub = stub.thenThrow(
+          new AcquiringBankException(BankErrorType.CONNECTION_POOL_TIMEOUT, "pool"));
     }
     stub.thenAnswer(invocation -> {
       entered.countDown();

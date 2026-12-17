@@ -33,7 +33,8 @@ class BankHttpClientTest {
   @BeforeEach
   void startBank() throws IOException {
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-    client = new SimulatorBankClient(restTemplate, "http://127.0.0.1:" + server.getAddress().getPort() + "/");
+    client = new SimulatorBankClient(restTemplate,
+        "http://127.0.0.1:" + server.getAddress().getPort() + "/");
   }
 
   @AfterEach

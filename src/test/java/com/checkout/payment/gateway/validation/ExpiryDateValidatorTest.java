@@ -42,7 +42,8 @@ public class ExpiryDateValidatorTest {
         "12, 2035"    // far future
     })
     void acceptsFutureMonths(int month, int year) {
-      ConstraintValidatorContext context = mock(ConstraintValidatorContext.class, RETURNS_DEEP_STUBS);
+      ConstraintValidatorContext context =
+          mock(ConstraintValidatorContext.class, RETURNS_DEEP_STUBS);
 
       assertThat(validator.isValid(request(month, year), context)).isTrue();
       verify(context, never()).buildConstraintViolationWithTemplate(anyString());
@@ -56,7 +57,8 @@ public class ExpiryDateValidatorTest {
         "6, 2025"     // same month last year
     })
     void rejectsCurrentAndPastMonths(int month, int year) {
-      ConstraintValidatorContext context = mock(ConstraintValidatorContext.class, RETURNS_DEEP_STUBS);
+      ConstraintValidatorContext context =
+          mock(ConstraintValidatorContext.class, RETURNS_DEEP_STUBS);
 
       assertThat(validator.isValid(request(month, year), context)).isFalse();
     }
@@ -87,7 +89,8 @@ public class ExpiryDateValidatorTest {
 
     @Test
     void reportsExpiredCardOnExpiryYearField() {
-      Set<ConstraintViolation<PaymentRequest>> violations = validator.validate(validRequest(5, 2026));
+      Set<ConstraintViolation<PaymentRequest>> violations =
+          validator.validate(validRequest(5, 2026));
 
       assertThat(violations).hasSize(1);
       ConstraintViolation<PaymentRequest> violation = violations.iterator().next();
@@ -112,7 +115,8 @@ public class ExpiryDateValidatorTest {
 
     @Test
     void hugeYearIsRejectedWithoutThrowing() {
-      Set<ConstraintViolation<PaymentRequest>> violations = validator.validate(validRequest(6, 2_000_000_000));
+      Set<ConstraintViolation<PaymentRequest>> violations =
+          validator.validate(validRequest(6, 2_000_000_000));
 
       assertThat(violations).extracting(ConstraintViolation::getMessage)
           .containsExactly("expiry_year must be a 4-digit year");
@@ -120,7 +124,8 @@ public class ExpiryDateValidatorTest {
 
     @Test
     void missingMonthIsReportedOnlyOnce() {
-      Set<ConstraintViolation<PaymentRequest>> violations = validator.validate(validRequest(null, 2030));
+      Set<ConstraintViolation<PaymentRequest>> violations =
+          validator.validate(validRequest(null, 2030));
 
       assertThat(violations).extracting(ConstraintViolation::getMessage)
           .containsExactly("expiry_month is required");
@@ -149,7 +154,8 @@ public class ExpiryDateValidatorTest {
   /** Builds a real Validator whose ExpiryDateValidator uses the given fixed Clock. */
   private static Validator buildValidator(Clock clock) {
     Configuration<?> configuration = Validation.byDefaultProvider().configure();
-    ConstraintValidatorFactory defaultFactory = configuration.getDefaultConstraintValidatorFactory();
+    ConstraintValidatorFactory defaultFactory =
+        configuration.getDefaultConstraintValidatorFactory();
 
     ConstraintValidatorFactory factory = new ConstraintValidatorFactory() {
       @Override

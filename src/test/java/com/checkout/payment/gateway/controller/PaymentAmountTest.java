@@ -55,8 +55,8 @@ class PaymentAmountTest {
   private ResultActions submit(String amount) throws Exception {
     return mvc.perform(post("/api/v1/payments").contentType(MediaType.APPLICATION_JSON)
         .content("""
-            {"card_number":"2222405343248877","expiry_month":12,"expiry_year":2099,
-             "currency":"GBP","cvv":"123","amount":%s}
+            {"card_number":"2222405343248877","expiry_month":12,"expiry_year":2099,\
+             "currency":"GBP","cvv":"123","amount":%s}\
             """.formatted(amount)));
   }
 }

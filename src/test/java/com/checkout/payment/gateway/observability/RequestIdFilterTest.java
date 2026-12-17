@@ -85,7 +85,8 @@ public class RequestIdFilterTest {
 
   @Test
   void clearsMdcAfterRequest() throws Exception {
-    filter.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(), new MockFilterChain());
+    filter.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
+        new MockFilterChain());
 
     assertThat(MDC.get(RequestIdFilter.MDC_KEY)).isNull();
   }

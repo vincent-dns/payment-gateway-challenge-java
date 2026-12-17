@@ -46,7 +46,8 @@ public class CommonExceptionHandler {
 
   @ExceptionHandler(MethodArgumentTypeMismatchException.class)
   public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
-    return error(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAYMENT_ID, "Payment id must be a valid UUID");
+    return error(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAYMENT_ID,
+        "Payment id must be a valid UUID");
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -69,7 +70,8 @@ public class CommonExceptionHandler {
   }
 
   @ExceptionHandler(IdempotencyKeyConflictException.class)
-  public ResponseEntity<ErrorResponse> handleIdempotencyConflict(IdempotencyKeyConflictException e) {
+  public ResponseEntity<ErrorResponse> handleIdempotencyConflict(
+      IdempotencyKeyConflictException e) {
     log.warn("Idempotency key conflict", e);
     return error(HttpStatus.CONFLICT, ErrorCode.IDEMPOTENCY_KEY_CONFLICT, e.getMessage());
   }
@@ -101,7 +103,8 @@ public class CommonExceptionHandler {
           .body(new ErrorResponse(ErrorCode.INVALID_REQUEST, springError.getBody().getDetail()));
     }
     log.error("Unexpected error", e);
-    return error(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "An unexpected error occurred");
+    return error(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR,
+        "An unexpected error occurred");
   }
 
   private ResponseEntity<ErrorResponse> error(HttpStatus status, ErrorCode code, String message) {

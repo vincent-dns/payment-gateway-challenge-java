@@ -45,7 +45,8 @@ class PaymentMediaTypeTest {
 
   @ParameterizedTest
   @CsvSource({"'', POST", "/550e8400-e29b-41d4-a716-446655440000, GET"})
-  void unsupportedPutReturnsAllowedMethodForRoute(String suffix, String allowedMethod) throws Exception {
+  void unsupportedPutReturnsAllowedMethodForRoute(String suffix, String allowedMethod)
+      throws Exception {
     mvc.perform(put(PATH + suffix).accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isMethodNotAllowed())
         .andExpect(header().string(HttpHeaders.ALLOW, allowedMethod))
@@ -65,7 +66,8 @@ class PaymentMediaTypeTest {
   @ParameterizedTest
   @ValueSource(strings = {"application/xml", "text/plain", "application/vnd.example+json"})
   void rejectsNonJsonContentTypeBeforeAuthorization(String contentType) throws Exception {
-    mvc.perform(post(PATH).contentType(contentType).accept(MediaType.APPLICATION_JSON).content(PAYMENT))
+    mvc.perform(post(PATH).contentType(contentType)
+        .accept(MediaType.APPLICATION_JSON).content(PAYMENT))
         .andExpect(status().isUnsupportedMediaType());
     verifyNoInteractions(bank);
   }
@@ -87,7 +89,8 @@ class PaymentMediaTypeTest {
   @ValueSource(strings = {"application/json", "*/*", "application/xml, application/json"})
   void returnsJsonWhenAccepted(String accept) throws Exception {
     when(bank.authorize(any())).thenReturn(BankAuthorizationResult.approved("abc"));
-    mvc.perform(post(PATH).contentType("application/json;charset=UTF-8").accept(accept).content(PAYMENT))
+    mvc.perform(post(PATH).contentType("application/json;charset=UTF-8")
+        .accept(accept).content(PAYMENT))
         .andExpect(status().isCreated())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
     verify(bank).authorize(any());

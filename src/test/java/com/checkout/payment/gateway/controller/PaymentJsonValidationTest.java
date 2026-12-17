@@ -104,8 +104,8 @@ class PaymentJsonValidationTest {
 
   private String body(String month, String year, String extraFields) {
     return """
-        {"card_number":"2222405343248877","expiry_month":%s,"expiry_year":%s,
-         "currency":"GBP","cvv":"123","amount":100%s}
+        {"card_number":"2222405343248877","expiry_month":%s,"expiry_year":%s,\
+         "currency":"GBP","cvv":"123","amount":100%s}\
         """.formatted(month, year, extraFields);
   }
 

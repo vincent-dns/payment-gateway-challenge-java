@@ -70,7 +70,8 @@ public class PaymentMetricsTest {
 
   @Test
   void usesAgreedMetricAndTagNames() {
-    assertThat(registry.find("payments.processed").tag("outcome", "Authorized").counter()).isNotNull();
+    assertThat(registry.find("payments.processed").tag("outcome", "Authorized").counter())
+        .isNotNull();
     assertThat(registry.find("payments.retrieved").tag("result", "NotFound").counter()).isNotNull();
   }
 

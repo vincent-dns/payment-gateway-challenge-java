@@ -3,6 +3,9 @@ plugins {
     id 'org.springframework.boot' version '3.1.5'
     id 'io.spring.dependency-management' version '1.0.15.RELEASE'
     id 'jacoco'
+    id 'checkstyle'
+    id 'pmd'
+    id 'com.github.spotbugs' version '6.0.26'
 }
 
 group = 'com.checkout'
@@ -17,6 +20,10 @@ repositories {
 }
 
 dependencies {
+    // BCEL needs SystemProperties, absent from the version managed by Spring Boot.
+    spotbugs 'org.apache.commons:commons-lang3:3.19.0'
+    spotbugs 'com.github.spotbugs:spotbugs:4.9.8'
+    spotbugsPlugins 'com.h3xstream.findsecbugs:findsecbugs-plugin:1.14.0'
 
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.apache.httpcomponents.client5:httpclient5'
@@ -33,6 +40,55 @@ dependencies {
 
     testCompileOnly 'org.projectlombok:lombok'
     testAnnotationProcessor 'org.projectlombok:lombok'
+}
+
+checkstyle {
+    toolVersion = '10.21.4'
+    ignoreFailures = true
+    showViolations = false
+}
+
+tasks.withType(Checkstyle).configureEach {
+    reports {
+        html.required = true
+        xml.required = true
+    }
+}
+
+pmd {
+    toolVersion = '6.55.0'
+    ignoreFailures = true
+    ruleSets = ['category/java/errorprone.xml', 'category/java/bestpractices.xml']
+}
+
+tasks.withType(Pmd).configureEach {
+    reports {
+        html.required = true
+        xml.required = true
+    }
+}
+
+spotbugs {
+    ignoreFailures = true
+}
+
+tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
+    reports.create('xml') { required = true }
+    reports.create('html') { required = true }
+
+    // ignoreFailures also masks scanner startup failures. Check the reports, not the bug count.
+    doLast {
+        def xml = reports.xml.outputLocation.get().asFile
+        def html = reports.html.outputLocation.get().asFile
+        if (!xml.length() || !html.length()) {
+            throw new GradleException("Missing SpotBugs reports for ${name}")
+        }
+        def report = new XmlSlurper().parse(xml)
+        def security = report.Project.Plugin.find { it.@id == 'com.h3xstream.findsecbugs' }
+        if (security.@enabled != 'true' || report.Errors.@errors != '0') {
+            throw new GradleException("SpotBugs analysis incomplete. See ${xml}")
+        }
+    }
 }
 
 tasks.named('test') {

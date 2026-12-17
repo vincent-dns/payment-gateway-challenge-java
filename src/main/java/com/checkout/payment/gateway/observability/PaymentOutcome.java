@@ -9,7 +9,7 @@ public enum PaymentOutcome {
   DECLINED("Declined"),
   /** The gateway rejected the request before contacting the bank. */
   REJECTED("Rejected"),
-  /** The bank call failed or returned an invalid response. Authorization may still have occurred. */
+  /** A failed call or invalid response leaves the authorization outcome uncertain. */
   BANK_ERROR("BankError");
 
   private final String tagValue;

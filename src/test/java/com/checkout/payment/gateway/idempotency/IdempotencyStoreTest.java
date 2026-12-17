@@ -55,7 +55,9 @@ class IdempotencyStoreTest {
   @Test
   void onlyPoolTimeoutAllowsAnotherAttemptWithTheSamePayload() {
     var failure = new AcquiringBankException(BankErrorType.CONNECTION_POOL_TIMEOUT, "pool");
-    assertThatThrownBy(() -> store.execute(key, digest, () -> { throw failure; })).isSameAs(failure);
+    assertThatThrownBy(() -> store.execute(key, digest, () -> {
+      throw failure;
+    })).isSameAs(failure);
     assertMismatch();
     assertThat(store.execute(key, digest, () -> payment)).isSameAs(payment);
     assertThat(store.execute(key, digest, () -> fail())).isSameAs(payment);
@@ -66,17 +68,22 @@ class IdempotencyStoreTest {
       names = "CONNECTION_POOL_TIMEOUT")
   void replaysUncertainBankErrorsWithoutRetainingTheException(BankErrorType type) {
     var error = new AcquiringBankException(type, "private", new RuntimeException("details"));
-    assertThatThrownBy(() -> store.execute(key, digest, () -> { throw error; })).isSameAs(error);
+    assertThatThrownBy(() -> store.execute(key, digest, () -> {
+      throw error;
+    })).isSameAs(error);
     assertMismatch();
     assertThatThrownBy(() -> store.execute(key, digest, () -> fail()))
-        .isInstanceOfSatisfying(AcquiringBankException.class, e -> assertThat(e.getErrorType()).isEqualTo(type))
+        .isInstanceOfSatisfying(AcquiringBankException.class,
+            e -> assertThat(e.getErrorType()).isEqualTo(type))
         .isNotSameAs(error).hasNoCause().hasMessageNotContaining("private");
   }
 
   @Test
   void blocksReauthorizationAfterPersistenceFailure() {
     var failure = new IllegalStateException("save failed");
-    assertThatThrownBy(() -> store.execute(key, digest, () -> { throw failure; })).isSameAs(failure);
+    assertThatThrownBy(() -> store.execute(key, digest, () -> {
+      throw failure;
+    })).isSameAs(failure);
     assertThatThrownBy(() -> store.execute(key, digest, () -> fail()))
         .isInstanceOf(IllegalStateException.class).isNotSameAs(failure);
   }
@@ -84,7 +91,8 @@ class IdempotencyStoreTest {
   @ParameterizedTest
   @ValueSource(ints = {0, -1})
   void requiresPositiveCapacity(int capacity) {
-    assertThatThrownBy(() -> new IdempotencyStore(capacity, metrics)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new IdempotencyStore(capacity, metrics))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
@@ -102,7 +110,9 @@ class IdempotencyStoreTest {
   void concurrentDuplicateConflictsWhileAnotherKeyCanComplete(boolean retry) throws Exception {
     if (retry) {
       var failure = new AcquiringBankException(BankErrorType.CONNECTION_POOL_TIMEOUT, "pool");
-      assertThatThrownBy(() -> store.execute(key, digest, () -> { throw failure; })).isSameAs(failure);
+      assertThatThrownBy(() -> store.execute(key, digest, () -> {
+        throw failure;
+      })).isSameAs(failure);
     }
     var started = new CountDownLatch(1);
     var release = new CountDownLatch(1);

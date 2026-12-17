@@ -102,7 +102,8 @@ public class PaymentService {
 
     Payment payment = Payment.builder()
         .id(UUID.randomUUID())
-        .status(authorizationResult.isAuthorized() ? PaymentStatus.AUTHORIZED : PaymentStatus.DECLINED)
+        .status(authorizationResult.isAuthorized()
+            ? PaymentStatus.AUTHORIZED : PaymentStatus.DECLINED)
         .cardNumberLastFour(CardNumbers.lastFour(request.getCardNumber()))
         .expiryMonth(request.getExpiryMonth())
         .expiryYear(request.getExpiryYear())
@@ -113,7 +114,8 @@ public class PaymentService {
         .build();
 
     paymentRepository.add(payment);
-    paymentMetrics.record(authorizationResult.isAuthorized() ? PaymentOutcome.AUTHORIZED : PaymentOutcome.DECLINED);
+    paymentMetrics.record(authorizationResult.isAuthorized()
+        ? PaymentOutcome.AUTHORIZED : PaymentOutcome.DECLINED);
     return PaymentResponse.from(payment);
   }
 }

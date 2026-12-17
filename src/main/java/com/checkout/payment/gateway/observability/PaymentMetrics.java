@@ -23,9 +23,11 @@ public class PaymentMetrics {
 
   static final String RESULT_TAG = "result";
 
-  private final Map<PaymentOutcome, Counter> processedCounters = new EnumMap<>(PaymentOutcome.class);
+  private final Map<PaymentOutcome, Counter> processedCounters =
+      new EnumMap<>(PaymentOutcome.class);
 
-  private final Map<RetrievalResult, Counter> retrievedCounters = new EnumMap<>(RetrievalResult.class);
+  private final Map<RetrievalResult, Counter> retrievedCounters =
+      new EnumMap<>(RetrievalResult.class);
 
   private final Map<IdempotencyResult, Counter> idempotencyCounters =
       new EnumMap<>(IdempotencyResult.class);

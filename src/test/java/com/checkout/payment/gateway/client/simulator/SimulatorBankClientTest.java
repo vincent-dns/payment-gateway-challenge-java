@@ -2,8 +2,13 @@ package com.checkout.payment.gateway.client.simulator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.checkout.payment.gateway.client.BankAuthorizationRequest;
 import com.checkout.payment.gateway.client.BankAuthorizationResult;
@@ -104,14 +109,17 @@ public class SimulatorBankClientTest {
         .andRespond(withSuccess("{\"authorized\":false,\"authorization_code\":\"stale\"}",
             MediaType.APPLICATION_JSON));
 
-    assertThat(client.authorize(authorizationRequest())).isEqualTo(BankAuthorizationResult.declined());
+    assertThat(client.authorize(authorizationRequest()))
+        .isEqualTo(BankAuthorizationResult.declined());
   }
 
   @Test
   void recognizesReadTimeoutWrappedInAnIoFailure() {
     var timeout = new SocketTimeoutException("Read timed out");
     server.expect(requestTo(BANK_URL + "/payments"))
-        .andRespond(request -> { throw new IOException("Response interrupted", timeout); });
+        .andRespond(request -> {
+          throw new IOException("Response interrupted", timeout);
+        });
 
     assertThatThrownBy(() -> client.authorize(authorizationRequest()))
         .isInstanceOfSatisfying(AcquiringBankException.class,
@@ -172,7 +180,9 @@ public class SimulatorBankClientTest {
   @Test
   public void throwsWhenBankTimesOut() {
     server.expect(requestTo(BANK_URL + "/payments"))
-        .andRespond(request -> { throw new SocketTimeoutException("Read timed out"); });
+        .andRespond(request -> {
+          throw new SocketTimeoutException("Read timed out");
+        });
 
     assertThatThrownBy(() -> client.authorize(authorizationRequest()))
         .isInstanceOfSatisfying(AcquiringBankException.class,
@@ -207,7 +217,9 @@ public class SimulatorBankClientTest {
 
   private void assertTransportFailure(IOException cause, BankErrorType expected) {
     server.reset();
-    server.expect(requestTo(BANK_URL + "/payments")).andRespond(request -> { throw cause; });
+    server.expect(requestTo(BANK_URL + "/payments")).andRespond(request -> {
+      throw cause;
+    });
     assertThatThrownBy(() -> client.authorize(authorizationRequest()))
         .isInstanceOfSatisfying(AcquiringBankException.class,
             e -> assertThat(e.getErrorType()).isEqualTo(expected))
@@ -257,12 +269,14 @@ public class SimulatorBankClientTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"{\"authorized\":false}", "{\"authorized\":false,\"authorization_code\":null}"})
+  @ValueSource(strings = {"{\"authorized\":false}",
+      "{\"authorized\":false,\"authorization_code\":null}"})
   void acceptsDeclinesWithoutACode(String body) {
     server.expect(requestTo(BANK_URL + "/payments"))
         .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
-    assertThat(client.authorize(authorizationRequest())).isEqualTo(BankAuthorizationResult.declined());
+    assertThat(client.authorize(authorizationRequest()))
+        .isEqualTo(BankAuthorizationResult.declined());
   }
 
   @ParameterizedTest
@@ -280,7 +294,8 @@ public class SimulatorBankClientTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"{\"authorized\":false}", "[]", "true", "null", "42", "\"extra\"", "garbage"})
+  @ValueSource(strings = {"{\"authorized\":false}", "[]", "true", "null",
+      "42", "\"extra\"", "garbage"})
   void rejectsContentAfterAnApproval(String suffix) {
     String body = "{\"authorized\":true,\"authorization_code\":\"abc\"}\n" + suffix;
     server.expect(requestTo(BANK_URL + "/payments"))
@@ -294,7 +309,8 @@ public class SimulatorBankClientTest {
     server.expect(requestTo(BANK_URL + "/payments"))
         .andRespond(withSuccess("{\"authorized\":false} \r\n\t", MediaType.APPLICATION_JSON));
 
-    assertThat(client.authorize(authorizationRequest())).isEqualTo(BankAuthorizationResult.declined());
+    assertThat(client.authorize(authorizationRequest()))
+        .isEqualTo(BankAuthorizationResult.declined());
   }
 
   private void assertInvalidResponse() {

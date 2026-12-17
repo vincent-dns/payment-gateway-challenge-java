@@ -308,17 +308,57 @@ sequenceDiagram
 ./gradlew build
 ```
 
-The automated suite runs without Docker. It uses JUnit 5, MockMvc, mocked bank responses and a
-local HTTP server for timeout and retry behavior. Service tests cover concurrent requests, fingerprint conflicts, error replay and
-storage failures after approval. MockMvc tests check that a replay preserves the response
-and resource URL. The manual examples above exercise the supplied
-Docker simulator. The build also produces an executable Spring Boot JAR under `build/libs/`.
+The automated suite runs without Docker. The build also produces an executable Spring Boot
+JAR under `build/libs/`. To run just the HTTP integration tests, use
+
+```sh
+./gradlew test --tests '*PaymentGatewayIntegrationTest'
+```
+
+[PaymentGatewayIntegrationTest](src/test/java/com/checkout/payment/gateway/integration/PaymentGatewayIntegrationTest.java)
+starts the gateway and a local bank stub on random ports. It sends real HTTP requests
+through the controller, service, bank client and in-memory stores. It checks the outbound
+bank payload, approval and decline responses, lookup via Location, validation, conflicts
+and error replay. It counts bank requests to detect duplicate authorizations.
+
+Service tests cover concurrency and storage failures after approval. Separate bank client
+tests exercise timeouts and retry behavior. Use the manual examples above to verify
+the supplied Docker simulator itself.
 
 | Report | Local path after running tests |
 | --- | --- |
 | JUnit | `build/reports/tests/test/index.html` |
 | JaCoCo HTML | `build/reports/jacoco/test/html/index.html` |
 | JaCoCo XML | `build/reports/jacoco/test/jacocoTestReport.xml` |
+
+### Static analysis
+
+With JDK 17, run `./gradlew build` or `./gradlew check` to include static analysis.
+Gradle reuses up-to-date results. To rerun only the scans and their prerequisites, use
+
+```sh
+./gradlew checkstyleMain checkstyleTest pmdMain pmdTest spotbugsMain spotbugsTest --rerun-tasks
+```
+
+Run `./gradlew checkstyleMain checkstyleTest` for style checks alone.
+The [Checkstyle rules](config/checkstyle/checkstyle.xml) cover two-space indentation,
+100-character lines, imports, naming, braces and whitespace.
+PMD checks Java source against the Error Prone and Best Practices rules.
+SpotBugs checks compiled classes with FindSecBugs enabled. Security findings appear
+in the same SpotBugs reports. No separate FindSecBugs task is needed.
+
+| Scope | HTML | XML |
+| --- | --- | --- |
+| Checkstyle application | `build/reports/checkstyle/main.html` | `build/reports/checkstyle/main.xml` |
+| Checkstyle tests | `build/reports/checkstyle/test.html` | `build/reports/checkstyle/test.xml` |
+| PMD application | `build/reports/pmd/main.html` | `build/reports/pmd/main.xml` |
+| PMD tests | `build/reports/pmd/test.html` | `build/reports/pmd/test.xml` |
+| SpotBugs + FindSecBugs application | `build/reports/spotbugs/main.html` | `build/reports/spotbugs/main.xml` |
+| SpotBugs + FindSecBugs tests | `build/reports/spotbugs/test.html` | `build/reports/spotbugs/test.xml` |
+
+Findings are advisory. Review the reports even when the build succeeds. The build
+checks that both SpotBugs reports exist, FindSecBugs is enabled and the XML records
+no analysis errors. Compilation errors and failing tests still fail the build.
 
 ## Configuration and diagnostics
 

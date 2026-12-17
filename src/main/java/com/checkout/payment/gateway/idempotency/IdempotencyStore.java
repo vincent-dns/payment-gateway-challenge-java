@@ -113,13 +113,15 @@ public final class IdempotencyStore {
 
   private record InProgress(PaymentFingerprint.Digest digest) implements Entry {}
   private record Retryable(PaymentFingerprint.Digest digest) implements Entry {}
-  private record Completed(PaymentFingerprint.Digest digest, PaymentResponse response) implements Entry {
+  private record Completed(PaymentFingerprint.Digest digest, PaymentResponse response)
+      implements Entry {
     @Override
     public String toString() {
       return "Completed[redacted]";
     }
   }
-  private record Unknown(PaymentFingerprint.Digest digest, BankErrorType errorType) implements Entry {}
+  private record Unknown(PaymentFingerprint.Digest digest, BankErrorType errorType)
+      implements Entry {}
 
   /** Signals that the store cannot safely admit another key. */
   public static final class CapacityExceededException extends RuntimeException {

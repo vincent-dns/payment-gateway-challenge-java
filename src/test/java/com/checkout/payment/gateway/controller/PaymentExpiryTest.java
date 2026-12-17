@@ -61,8 +61,8 @@ class PaymentExpiryTest {
   private ResultActions submit(int month, int year) throws Exception {
     return mvc.perform(post("/api/v1/payments").contentType(MediaType.APPLICATION_JSON)
         .content("""
-            {"card_number":"2222405343248877","expiry_month":%d,"expiry_year":%d,
-             "currency":"GBP","cvv":"123","amount":100}
+            {"card_number":"2222405343248877","expiry_month":%d,"expiry_year":%d,\
+             "currency":"GBP","cvv":"123","amount":100}\
             """.formatted(month, year)));
   }
 }

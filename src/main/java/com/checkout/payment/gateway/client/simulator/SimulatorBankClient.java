@@ -23,7 +23,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  * Only HTTP 200 can carry a final approval or decline.
  */
 @Component
-public class SimulatorBankClient implements AcquiringBankClient {
+public final class SimulatorBankClient implements AcquiringBankClient {
 
   private final RestTemplate restTemplate;
 

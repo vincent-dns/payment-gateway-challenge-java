@@ -18,7 +18,8 @@ public class SimulatorBankRequestTest {
 
   @Test
   void mapsAllFieldsFromBankAuthorizationRequest() {
-    SimulatorBankRequest request = SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
+    SimulatorBankRequest request =
+        SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
 
     assertThat(request.getCardNumber()).isEqualTo(CARD_NUMBER);
     assertThat(request.getCurrency()).isEqualTo("GBP");
@@ -28,21 +29,24 @@ public class SimulatorBankRequestTest {
 
   @Test
   void formatsSingleDigitMonthWithLeadingZero() {
-    SimulatorBankRequest request = SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
+    SimulatorBankRequest request =
+        SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
 
     assertThat(request.getExpiryDate()).isEqualTo("04/2030");
   }
 
   @Test
   void formatsTwoDigitMonthUnchanged() {
-    SimulatorBankRequest request = SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2031, 12)));
+    SimulatorBankRequest request =
+        SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2031, 12)));
 
     assertThat(request.getExpiryDate()).isEqualTo("12/2031");
   }
 
   @Test
   void serializesToSimulatorJsonContract() throws Exception {
-    SimulatorBankRequest request = SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
+    SimulatorBankRequest request =
+        SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
 
     JsonNode json = objectMapper.readTree(objectMapper.writeValueAsString(request));
 
@@ -56,7 +60,8 @@ public class SimulatorBankRequestTest {
 
   @Test
   void toStringMasksCardNumberAndOmitsCvv() {
-    SimulatorBankRequest request = SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
+    SimulatorBankRequest request =
+        SimulatorBankRequest.from(authorizationRequest(YearMonth.of(2030, 4)));
 
     String text = request.toString();
 

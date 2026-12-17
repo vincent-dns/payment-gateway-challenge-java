@@ -48,7 +48,8 @@ public class ApplicationConfiguration {
   }
 
   @Bean
-  public RestTemplate restTemplate(RestTemplateBuilder builder, CloseableHttpClient bankHttpClient) {
+  public RestTemplate restTemplate(RestTemplateBuilder builder,
+      CloseableHttpClient bankHttpClient) {
     return builder.requestFactory(() -> new HttpComponentsClientHttpRequestFactory(bankHttpClient))
         .build();
   }

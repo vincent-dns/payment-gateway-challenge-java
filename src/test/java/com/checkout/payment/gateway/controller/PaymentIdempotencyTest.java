@@ -5,10 +5,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.checkout.payment.gateway.client.AcquiringBankClient;
 import com.checkout.payment.gateway.client.BankAuthorizationResult;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +33,9 @@ class PaymentIdempotencyTest {
   @Autowired
   private MockMvc mvc;
 
+  @Autowired
+  private ObjectMapper mapper;
+
   @MockBean
   private AcquiringBankClient bank;
 
@@ -36,8 +43,8 @@ class PaymentIdempotencyTest {
     return post("/api/v1/payments").contentType(MediaType.APPLICATION_JSON)
         .header("Idempotency-Key", key)
         .content("""
-            {"card_number":"2222405343248877","expiry_month":12,"expiry_year":2099,
-             "currency":"GBP","cvv":"123","amount":%d}
+            {"card_number":"2222405343248877","expiry_month":12,"expiry_year":2099,\
+             "currency":"GBP","cvv":"123","amount":%d}\
             """.formatted(amount));
   }
 
@@ -54,16 +61,19 @@ class PaymentIdempotencyTest {
   void fullStoreStillReplaysOriginalPaymentAndDetectsConflicts() throws Exception {
     when(bank.authorize(any())).thenReturn(BankAuthorizationResult.approved("abc"));
     String key = UUID.randomUUID().toString();
-    var first = mvc.perform(payment(key, 1050)).andExpect(status().isCreated())
-        .andReturn().getResponse();
+    var first = mvc.perform(payment(key, 1050)).andExpect(status().isCreated());
+    String body = first.andReturn().getResponse().getContentAsString();
+    UUID paymentId = UUID.fromString(mapper.readTree(body).required("id").asText());
+    String expectedLocation = "http://localhost/api/v1/payments/" + paymentId;
+    first.andExpect(header().string(HttpHeaders.LOCATION, expectedLocation));
     mvc.perform(payment(UUID.randomUUID().toString(), 1050))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.code").value("idempotency_capacity_exceeded"));
     mvc.perform(payment(key, 2000)).andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("idempotency_key_conflict"));
     mvc.perform(payment(key, 1050)).andExpect(status().isCreated())
-        .andExpect(header().string(HttpHeaders.LOCATION, first.getHeader(HttpHeaders.LOCATION)))
-        .andExpect(content().json(first.getContentAsString(), true));
+        .andExpect(header().string(HttpHeaders.LOCATION, expectedLocation))
+        .andExpect(content().json(body, true));
     verify(bank).authorize(any());
   }
 }

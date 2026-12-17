@@ -33,7 +33,8 @@ public final class PaymentRequest {
 
   /** Write-only JSON string containing 14 to 19 digits. */
   @NotBlank(message = "card_number is required")
-  @Pattern(regexp = PaymentPatterns.CARD_NUMBER, message = "card_number must be 14-19 numeric characters")
+  @Pattern(regexp = PaymentPatterns.CARD_NUMBER,
+      message = "card_number must be 14-19 numeric characters")
   @JsonProperty(value = "card_number", access = JsonProperty.Access.WRITE_ONLY)
   @JsonDeserialize(using = CardDigitsDeserializer.class)
   private String cardNumber;
@@ -82,7 +83,7 @@ public final class PaymentRequest {
   @Size(max = 50, message = "reference must be at most 50 characters")
   private String reference;
 
-  /** @return the masked card number for logs, or {@code null} if the card number format is invalid */
+  /** @return the masked card number for logs, or {@code null} for an invalid format */
   @ToString.Include(name = "cardNumber")
   private String maskedCardNumber() {
     return CardNumbers.mask(cardNumber);
@@ -92,7 +93,8 @@ public final class PaymentRequest {
   static final class CardDigitsDeserializer extends JsonDeserializer<String> {
     /** Reads a JSON string. Field validation checks the digit count and format. */
     @Override
-    public String deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+    public String deserialize(JsonParser parser, DeserializationContext context)
+        throws IOException {
       if (!parser.hasToken(JsonToken.VALUE_STRING)) {
         return context.reportInputMismatch(String.class, "Card details must be JSON strings");
       }
@@ -104,7 +106,8 @@ public final class PaymentRequest {
   static final class ExpiryPartDeserializer extends JsonDeserializer<Integer> {
     /** Reads a month or year without converting strings or truncating decimals. */
     @Override
-    public Integer deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+    public Integer deserialize(JsonParser parser, DeserializationContext context)
+        throws IOException {
       if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
         return context.reportInputMismatch(Integer.class, "Expiry fields must be JSON integers");
       }

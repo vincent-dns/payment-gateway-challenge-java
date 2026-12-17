@@ -48,7 +48,8 @@ class SimulatorBankResponse {
         return context.reportInputMismatch(SimulatorBankResponse.class,
             "authorization_code must be a JSON string");
       }
-      return new SimulatorBankResponse(decision.booleanValue(), code == null ? null : code.textValue());
+      return new SimulatorBankResponse(decision.booleanValue(),
+          code == null ? null : code.textValue());
     }
   }
 }
